@@ -10,4 +10,5 @@ import { register as registerPathway } from './pathway.test.jsx';
 import { register as registerAssessment } from './assessment.test.jsx';
 import { register as registerSpectra } from './spectra.test.jsx';
 import { register as registerView3d } from './view3d.test.jsx';
-export async function main() { registerViews(); registerAlerts(); registerBar(); registerConnection(); registerTierLanding(); registerSeo(); registerIrrigation(); registerPathway(); registerAssessment(); registerSpectra(); registerView3d(); return runAll(); }
+import { register as registerWorld3d } from './view3d-world.test.jsx';
+export async function main() { registerViews(); registerAlerts(); registerBar(); registerConnection(); registerTierLanding(); registerSeo(); registerIrrigation(); registerPathway(); registerAssessment(); registerSpectra(); registerView3d(); registerWorld3d(); return runAll(); }

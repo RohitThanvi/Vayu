@@ -3,7 +3,9 @@ import { loadCesium } from '../lib/view3d/loadCesium.js';
 import { createElevationSampler, TERRAIN_ATTRIBUTION } from '../lib/view3d/elevation.js';
 import { createTerrainProvider, createBaseImageryProvider, createHillshadeProvider, watchImageryErrors } from '../lib/view3d/terrain.js';
 import { imageryConfig } from '../lib/view3d/imagery.js';
-import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingTilesAround, footprintBase, getTileTemplate, parseBuildings, tileUrl, BUILDING_ZOOM } from '../lib/view3d/buildings.js';
+import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingTilesAround, footprintBase, parseBuildings, BUILDING_ZOOM } from '../lib/view3d/buildings.js';
+import { createTileCache, fetchTileBytes } from '../lib/view3d/tilecache.js';
+import { createVectorTileStore } from '../lib/view3d/vectorTiles.js';
 import { QUALITY, detectQuality, utcForSolarHour } from '../lib/view3d/quality.js';
 import { initialAltitudeForZoom, tileCorner } from '../lib/view3d/geo.js';
 import { createTileStats, errMessage, problemText } from '../lib/view3d/diagnostics.js';
@@ -24,14 +26,14 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
     (async () => {
       try {
         const Cesium = await loadCesium(); if (cancelled) return;
-        const tileStats = createTileStats(), t0 = Date.now(), note = (m) => setNotes((n) => (n.includes(m) ? n : [...n, m]));
+        const tileStats = createTileStats(), cache = createTileCache(), vstore = createVectorTileStore({ cache }), t0 = Date.now(), note = (m) => setNotes((n) => (n.includes(m) ? n : [...n, m]));
         // Elevation tile download. A failure is REPORTED (the sampler treats a missing tile as flat ground, which would otherwise hide a blocked or offline elevation source) and then re-thrown/returned as before.
         const fetchTile = async (z, x, y) => {
           const ctl = new AbortController(); aborters.add(ctl);
           try {
-            const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, { signal: ctl.signal });
-            if (!r.ok) { tileStats.terrain({ ok: false, message: `elevation tile HTTP ${r.status}` }); return null; }
-            const bmp = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = c.height = 256;
+            const r = await fetchTileBytes({ cache, key: `terrarium/${z}/${x}/${y}`, url: `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, signal: ctl.signal });      // cache-first: reopening the view re-downloads nothing
+            if (!r.bytes) { tileStats.terrain({ ok: false, message: `elevation tile HTTP ${r.status}` }); return null; }
+            const bmp = await createImageBitmap(new Blob([r.bytes], { type: 'image/png' })), c = document.createElement('canvas'); c.width = c.height = 256;
             const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0); return ctx.getImageData(0, 0, 256, 256).data;
           } catch (e) { if (e.name !== 'AbortError') tileStats.terrain({ ok: false, message: `elevation tile: ${errMessage(e)}` }); throw e; } finally { aborters.delete(ctl); }
         };
@@ -70,7 +72,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         globe.depthTestAgainstTerrain = true; globe.enableLighting = true; globe.showGroundAtmosphere = true;
         scene.fog.enabled = true; scene.skyAtmosphere.show = true; scene.screenSpaceCameraController.minimumZoomDistance = 60;
         viewer.clock.shouldAnimate = false;
-        api.current = { Cesium, viewer, sampler, applyQuality: null };
+        api.current = { Cesium, viewer, sampler, applyQuality: null, vstore, cache };
 
         // Cesium renders at the browser's recommended (CSS-pixel) resolution by default; only High asks for full device pixels.
         const apply = (qk) => { const q = QUALITY[qk]; viewer.useBrowserRecommendedResolution = qk !== 'high'; viewer.resolutionScale = q.resolutionScale; globe.maximumScreenSpaceError = q.maximumScreenSpaceError; scene.msaaSamples = q.msaaSamples; viewer.shadows = !!q.shadows; if (q.shadows) { viewer.shadowMap.softShadows = true; viewer.shadowMap.size = 2048; viewer.shadowMap.maximumDistance = 6000; } scene.requestRender(); };
@@ -81,18 +83,16 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         api.current.home = home; home();
 
         // ---- buildings: tiles near the view centre, nearest first, within the quality's budget ----
-        const tiles = new Map(); let gen = 0, tpl = null;
+        const tiles = new Map(); let gen = 0;
         const groundPoint = () => {
           const c = viewer.canvas, p = viewer.camera.pickEllipsoid(new Cesium.Cartesian2(c.clientWidth / 2, c.clientHeight / 2)); if (!p) return null;
           const g = Cesium.Cartographic.fromCartesian(p); return { lat: Cesium.Math.toDegrees(g.latitude), lon: Cesium.Math.toDegrees(g.longitude) };
         };
         const buildTile = async (t, my) => {
           const key = `${t.x}/${t.y}`; if (tiles.has(key)) return 0; tiles.set(key, { primitive: null, n: 0 });
-          const ctl = new AbortController(); aborters.add(ctl);
           try {
-            tpl = tpl || await getTileTemplate();
-            const r = await fetch(tileUrl(tpl, BUILDING_ZOOM, t.x, t.y), { signal: ctl.signal }); if (!r.ok) { tiles.delete(key); return 0; }
-            const list = parseBuildings(await r.arrayBuffer(), BUILDING_ZOOM, t.x, t.y), nw = tileCorner(BUILDING_ZOOM, t.x, t.y), se = tileCorner(BUILDING_ZOOM, t.x + 1, t.y + 1);
+            const vt = await vstore.get(BUILDING_ZOOM, t.x, t.y); if (!vt) { tiles.delete(key); return 0; }       // null = no data for this tile (open sea, empty land)
+            const list = parseBuildings(vt, BUILDING_ZOOM, t.x, t.y), nw = tileCorner(BUILDING_ZOOM, t.x, t.y), se = tileCorner(BUILDING_ZOOM, t.x + 1, t.y + 1);
             await sampler.prefetch(nw.lon, se.lat, se.lon, nw.lat, ELEV_ZOOM); if (cancelled || my !== gen) { tiles.delete(key); return 0; }
             const instances = [], hAt = (lo, la) => sampler.heightNow(lo, la, ELEV_ZOOM) ?? 0;      // no elevation (blocked/offline): buildings stand on flat ground, matching the flat terrain, instead of vanishing
             for (const b of list) {
@@ -108,7 +108,6 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
             const primitive = new Cesium.Primitive({ geometryInstances: instances, appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }), asynchronous: true, shadows: Cesium.ShadowMode.ENABLED });
             scene.primitives.add(primitive); tiles.set(key, { primitive, n: instances.length }); scene.requestRender(); return instances.length;
           } catch (e) { tiles.delete(key); if (e.name !== 'AbortError') { tileStats.buildings({ ok: false, message: errMessage(e) }); console.warn('[Vayu 3D] building tile failed:', e); setNotes((n) => (n.includes('Some building tiles could not be loaded.') ? n : [...n, 'Some building tiles could not be loaded.'])); } return 0; }
-          finally { aborters.delete(ctl); }
         };
         const refresh = async () => {
           if (cancelled) return; const q = QUALITY[api.current.quality || quality], my = ++gen, h = viewer.camera.positionCartographic.height;
@@ -128,7 +127,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         setStatus('ready');
       } catch (e) { if (!cancelled) { setError(e.message || String(e)); setStatus('error'); } }
     })();
-    return () => { cancelled = true; aborters.forEach((a) => a.abort()); timers.forEach((t) => t()); try { viewer && !viewer.isDestroyed() && viewer.destroy(); } catch { /* already gone */ } api.current = {}; };
+    return () => { cancelled = true; aborters.forEach((a) => a.abort()); api.current.vstore?.close(); timers.forEach((t) => t()); try { viewer && !viewer.isDestroyed() && viewer.destroy(); } catch { /* already gone */ } api.current = {}; };
   // The viewer is created once per opening; quality and hour are applied live below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

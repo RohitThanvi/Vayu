@@ -25,9 +25,9 @@ export const tileUrl = (tpl, z, x, y) => tpl.replace('{z}', z).replace('{x}', x)
 const ringArea = (ring) => { let a = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]); return Math.abs(a) / 2; };
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
-/** Decode one building tile into footprints. Returns [{id, rings: [outer, ...holes] as [lon,lat][], height, minHeight, colour}]. */
+/** Decode one building tile into footprints. `buffer` is the raw tile bytes OR an already parsed VectorTile (from the shared vector tile store, so a tile is never parsed twice). Returns [{id, rings: [outer, ...holes] as [lon,lat][], height, minHeight, colour}]. */
 export function parseBuildings(buffer, z, x, y, { maxPerTile = 4000, minAreaM2 = 12 } = {}) {
-  const layer = new VectorTile(new PbfReader(buffer)).layers.building, out = [];
+  const layer = (buffer && buffer.layers ? buffer : new VectorTile(new PbfReader(buffer))).layers.building, out = [];
   if (!layer) return out;
   for (let i = 0; i < layer.length && out.length < maxPerTile; i++) {
     const f = layer.feature(i), p = f.properties || {};
