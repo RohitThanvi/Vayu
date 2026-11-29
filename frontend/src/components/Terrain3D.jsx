@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { loadCesium } from '../lib/view3d/loadCesium.js';
 import { createElevationSampler, TERRAIN_ATTRIBUTION } from '../lib/view3d/elevation.js';
-import { createTerrainProvider, createBaseImageryProvider, createHillshadeProvider, watchImageryErrors } from '../lib/view3d/terrain.js';
+import { createTerrainProvider, createBaseImageryProvider, createHillshadeProvider, createWorldDrapeProvider, watchImageryErrors } from '../lib/view3d/terrain.js';
 import { imageryConfig } from '../lib/view3d/imagery.js';
 import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingTilesAround, footprintBase, parseBuildings, BUILDING_ZOOM } from '../lib/view3d/buildings.js';
 import { createTileCache, fetchTileBytes } from '../lib/view3d/tilecache.js';
@@ -15,9 +15,11 @@ import { createTileStats, errMessage, problemText } from '../lib/view3d/diagnost
 const S = { text: '#e8efe9', dim: '#9fb0a5', bg: 'rgba(10,18,14,0.82)', border: 'rgba(255,255,255,0.14)', accent: '#7eb8d4', mono: "'JetBrains Mono','Courier New',monospace" };
 const ELEV_ZOOM = 13;       // zoom used for building base heights (the source data is ~30 m, so more detail would not be real)
 
-export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) {
+export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, initialGround = 'stylised' }) {
   const host = useRef(null), api = useRef({}), [status, setStatus] = useState('loading'), [error, setError] = useState(null);
   const [quality, setQuality] = useState(() => detectQuality({ deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency, mobile: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) }));
+  const [ground, setGround] = useState(initialGround === 'satellite' ? 'satellite' : 'stylised');
+  const groundRef = useRef(ground); groundRef.current = ground;      // the engine loads asynchronously: a click before it is ready must still decide the starting mode
   const [hour, setHour] = useState(15), [count, setCount] = useState(0), [notes, setNotes] = useState([]), [problem, setProblem] = useState(null);
   const [imgInfo, setImgInfo] = useState(() => { const c = imageryConfig(import.meta.env); return { source: c.source, attribution: c.attribution }; });
 
@@ -49,6 +51,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         const scene = viewer.scene, globe = scene.globe;
         // Where no imagery has loaded, show a neutral ground colour. Cesium's default is solid blue, which looks like a broken blue screen rather than "no imagery".
         globe.baseColor = Cesium.Color.fromCssColorString('#26332b');
+        let groundMode = groundRef.current, drape = null;
         let swapped = false;      // results still arriving from a REPLACED imagery provider must not be counted against its successor
         const baseProvider = createBaseImageryProvider(Cesium, img, { onResult: (r) => { if (!swapped) tileStats.imagery(r); } }); let baseLayer = viewer.imageryLayers.addImageryProvider(baseProvider);
         // The sharper imagery's URL could not be tested from the dev sandbox. Two independent ways to notice a dead source: repeated tile errors, or simply no tile loading within watchdogMs. Either swaps once to the coarse
@@ -57,22 +60,32 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
           if (swapped || !img.fallback || cancelled || viewer.isDestroyed()) return false; swapped = true;
           console.warn(`[Vayu 3D] imagery source failed (${why}); switching to NASA GIBS.`);
           viewer.imageryLayers.remove(baseLayer, true); tileStats.resetImagery();
-          baseLayer = viewer.imageryLayers.addImageryProvider(createBaseImageryProvider(Cesium, img.fallback, { onResult: tileStats.imagery }), 0);
+          baseLayer = viewer.imageryLayers.addImageryProvider(createBaseImageryProvider(Cesium, img.fallback, { onResult: tileStats.imagery }), 0); baseLayer.show = groundMode !== 'stylised';
           setImgInfo({ source: img.fallback.source, attribution: img.fallback.attribution }); note('The sharper imagery could not be loaded, so coarser NASA GIBS imagery is shown instead.'); scene.requestRender(); return true;
         };
-        if (img.fallback) watchImageryErrors(baseProvider, { onFail: () => swapToFallback('repeated tile errors') });
+        if (img.fallback) watchImageryErrors(baseProvider, { onFail: () => { if (groundMode === 'satellite') swapToFallback('repeated tile errors'); } });
         const NO_IMAGERY = 'No map imagery could be loaded, so only relief shading and buildings are shown.';
-        const watch = (after) => { const id = setTimeout(() => { if (cancelled || viewer.isDestroyed() || tileStats.stats.imagery.ok > 0) return; after(); }, watchdogMs); timers.push(() => clearTimeout(id)); };
+        const watch = (after) => { const id = setTimeout(() => { if (cancelled || viewer.isDestroyed() || tileStats.stats.imagery.ok > 0 || groundMode !== 'satellite') return; after(); }, watchdogMs); timers.push(() => clearTimeout(id)); };
         watch(() => { if (swapToFallback(`no tile loaded within ${Math.round(watchdogMs / 1000)} s`)) watch(() => note(NO_IMAGERY)); else note(NO_IMAGERY); });
+        // Roads, water, parks and land use, drawn as vectors from the same OpenFreeMap tiles as the buildings, between the satellite image and the relief shading. 'stylised' paints the ground solid (the satellite layer is then hidden and never requested),
+        // 'satellite' lets the satellite image show through with only roads and water on top. Switching rebuilds just this layer.
+        const setGroundMode = (mode) => {
+          groundMode = mode; if (drape) { viewer.imageryLayers.remove(drape, true); drape = null; }
+          const at = typeof viewer.imageryLayers.indexOf === 'function' ? viewer.imageryLayers.indexOf(baseLayer) : NaN;
+          drape = viewer.imageryLayers.addImageryProvider(createWorldDrapeProvider(Cesium, vstore, { mode: mode === 'stylised' ? 'stylised' : 'overlay', credit: BUILDINGS_ATTRIBUTION, onResult: tileStats.world }), Number.isFinite(at) ? at + 1 : undefined);
+          baseLayer.show = mode !== 'stylised'; scene.requestRender();
+        };
+        setGroundMode(groundMode);
         viewer.imageryLayers.addImageryProvider(createHillshadeProvider(Cesium, sampler, { credit: TERRAIN_ATTRIBUTION })).alpha = 0.6;
         // With on-demand rendering Cesium normally redraws as tiles arrive; a short heartbeat guarantees progressive drawing during start-up whatever the source of a late tile.
         const beat = setInterval(() => { if (!viewer.isDestroyed()) scene.requestRender(); }, 400); timers.push(() => clearInterval(beat)); const beatEnd = setTimeout(() => clearInterval(beat), 25000); timers.push(() => clearTimeout(beatEnd));
         let lastProblem = null;
-        const diag = setInterval(() => { const t = problemText(tileStats.stats, Date.now() - t0, Math.max(watchdogMs - 1000, 1000)); setProblem(t); if (t && t !== lastProblem) { lastProblem = t; console.warn(`[Vayu 3D] ${t}`); } }, 1000); timers.push(() => clearInterval(diag));
+        const diag = setInterval(() => { const st = groundMode === 'stylised' ? { ...tileStats.stats, imagery: { ok: 1, fail: 0, first: null } } : tileStats.stats;       // the satellite layer is hidden in stylised mode, so "no imagery" is not a problem there
+          const t = problemText(st, Date.now() - t0, Math.max(watchdogMs - 1000, 1000)); setProblem(t); if (t && t !== lastProblem) { lastProblem = t; console.warn(`[Vayu 3D] ${t}`); } }, 1000); timers.push(() => clearInterval(diag));
         globe.depthTestAgainstTerrain = true; globe.enableLighting = true; globe.showGroundAtmosphere = true;
         scene.fog.enabled = true; scene.skyAtmosphere.show = true; scene.screenSpaceCameraController.minimumZoomDistance = 60;
         viewer.clock.shouldAnimate = false;
-        api.current = { Cesium, viewer, sampler, applyQuality: null, vstore, cache };
+        api.current = { Cesium, viewer, sampler, applyQuality: null, vstore, cache, setGroundMode };
 
         // Cesium renders at the browser's recommended (CSS-pixel) resolution by default; only High asks for full device pixels.
         const apply = (qk) => { const q = QUALITY[qk]; viewer.useBrowserRecommendedResolution = qk !== 'high'; viewer.resolutionScale = q.resolutionScale; globe.maximumScreenSpaceError = q.maximumScreenSpaceError; scene.msaaSamples = q.msaaSamples; viewer.shadows = !!q.shadows; if (q.shadows) { viewer.shadowMap.softShadows = true; viewer.shadowMap.size = 2048; viewer.shadowMap.maximumDistance = 6000; } scene.requestRender(); };
@@ -134,9 +147,10 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
 
   useEffect(() => { if (api.current.applyQuality) { api.current.quality = quality; api.current.applyQuality(quality); api.current.refresh?.(); } }, [quality]);
   useEffect(() => { api.current.setHour?.(hour); }, [hour]);
+  useEffect(() => { api.current.setGroundMode?.(ground); }, [ground]);
   useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   const btn = (on) => ({ padding: '4px 9px', fontSize: 12, fontFamily: S.mono, background: on ? 'rgba(126,184,212,0.2)' : 'transparent', border: `1px solid ${on ? S.accent : S.border}`, color: on ? S.accent : S.text, cursor: 'pointer' });
-  const credit = useCallback(() => [BUILDINGS_ATTRIBUTION, TERRAIN_ATTRIBUTION, imgInfo.attribution].join(' \u00B7 '), [imgInfo]);
+  const credit = useCallback(() => [BUILDINGS_ATTRIBUTION, TERRAIN_ATTRIBUTION, ground === 'satellite' ? imgInfo.attribution : null].filter(Boolean).join(' \u00B7 '), [imgInfo, ground]);      // the satellite image is only credited while it is shown
 
   return (
     <div data-testid="terrain3d" role="dialog" aria-label="3D view" style={{ position: 'fixed', inset: 0, zIndex: 2100, background: '#05080a' }}>
@@ -145,6 +159,8 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         <b style={{ letterSpacing: 1.5 }}>3D VIEW</b>
         <span style={{ color: S.dim }}>Quality</span>
         {Object.entries(QUALITY).map(([k, v]) => <button key={k} onClick={() => setQuality(k)} aria-pressed={quality === k} style={btn(quality === k)}>{v.label}</button>)}
+        <span style={{ color: S.dim }}>Ground</span>
+        {[['stylised', 'Stylised'], ['satellite', 'Satellite']].map(([k, l]) => <button key={k} onClick={() => setGround(k)} aria-pressed={ground === k} style={btn(ground === k)}>{l}</button>)}
         <label style={{ color: S.dim, display: 'flex', alignItems: 'center', gap: 6 }}>Sun (local solar hour)
           <input type="range" min="0" max="24" step="0.5" value={hour} onChange={(e) => setHour(Number(e.target.value))} aria-label="Time of day" />{hour}h</label>
         <button onClick={() => api.current.home?.()} style={btn(false)}>Reset view</button>

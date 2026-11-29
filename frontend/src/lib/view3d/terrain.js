@@ -2,6 +2,8 @@
 // Why the hillshade exists: CustomHeightmapTerrainProvider has no vertex normals (Cesium docs), so lit terrain would look flat; relief is baked into a translucent overlay instead.
 import { TERRARIUM_MAX_ZOOM } from './elevation.js';
 import { errMessage } from './diagnostics.js';
+import { DRAPE_MIN_LEVEL, drawWorldTile, prepareWorldTile, sourceTileFor } from './world.js';
+import { tileCorner } from './geo.js';
 
 export const TERRAIN_SAMPLES = 65;
 // Cesium's geographic level L has ~2x finer sample spacing than Mercator zoom L-1 needs, so zoom = L oversamples slightly (no aliasing). Beyond the data's finest zoom the same tiles are reused.
@@ -60,4 +62,22 @@ export function watchImageryErrors(provider, { limit = 6, onFail }) {
   const handler = () => { n += 1; if (!fired && n >= limit) { fired = true; try { onFail(); } finally { provider.errorEvent?.removeEventListener?.(handler); } } };
   provider.errorEvent?.addEventListener?.(handler);
   return () => provider.errorEvent?.removeEventListener?.(handler);
+}
+
+/** Roads, water, parks and land use as a draped imagery layer (see world.js). store = vector tile store ({ get(z, x, y) -> parsed tile | null }). mode 'overlay' lets the satellite image show through, 'stylised' paints the ground solid.
+ *  Same rules as the hillshade: minimumLevel stays at its default (a high minimumLevel makes Cesium request every tile at that level under each coarse terrain tile), and levels below DRAPE_MIN_LEVEL share one transparent canvas.
+ *  A tile that cannot be loaded is drawn WITHOUT the vector features (so the ground does not turn into a hole or retry in a loop) and the failure is reported through onResult. */
+export function createWorldDrapeProvider(Cesium, store, { mode = 'overlay', maxLevel = 18, credit, makeCanvas, onResult } = {}) {
+  const provider = new Cesium.UrlTemplateImageryProvider({ url: 'https://world-drape.invalid/{z}/{x}/{y}.png', maximumLevel: maxLevel, credit });      // never fetched
+  const canvasFactory = makeCanvas || (() => { const c = document.createElement('canvas'); c.width = c.height = 256; return c; });
+  let transparent = null; const emptyTile = () => transparent || (transparent = makeCanvas ? makeCanvas() : (() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })());
+  provider.requestImage = async (x, y, level) => {
+    if (level < DRAPE_MIN_LEVEL) return emptyTile();
+    const src = sourceTileFor(level, x, y); let tile = null;
+    try { tile = await store.get(src.z, src.x, src.y); onResult?.({ ok: true, level }); } catch (e) { onResult?.({ ok: false, level, message: errMessage(e) }); }
+    const canvas = canvasFactory(), ctx = canvas.getContext('2d');
+    drawWorldTile(ctx, prepareWorldTile(tile), { level, tx: x, ty: y, size: canvas.width || 256, latDeg: tileCorner(level, x, y + 0.5).lat, mode });
+    return canvas;
+  };
+  return provider;
 }

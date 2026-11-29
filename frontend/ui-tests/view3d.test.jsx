@@ -225,7 +225,7 @@ export function register() {
     eq(initialAltitudeForZoom(null, null), Math.min(altitudeForZoom(null, null), 4500), 'unknown zoom does not break it');
   });
   test('3D view: tile results still arriving from a replaced imagery provider are not counted against the new one', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 300 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 300 });
     try {
       await flush(500); eq(log.removed, 1, 'swapped to the fallback'); const old = log.providers[0]; old.setImpl(async () => { throw { statusCode: 404 }; });
       for (let i = 0; i < 4; i++) await old.request(1, 1, 5).catch(() => {}); await log.providers[log.providers.length - 1].request(); await flush(1300);
@@ -241,16 +241,16 @@ export function register() {
     const plain = createBaseImageryProvider(C, cfg); eq(await plain.requestImage(0, 0, 0), 'img'); eq(createBaseImageryProvider({ UrlTemplateImageryProvider: class { constructor() {} } }, cfg, { onResult: () => {} }) instanceof Object, true, 'a provider without requestImage is left alone');
   });
   test('3D view: no imagery layer the view creates sets a minimumLevel (Cesium would then load every tile at that level under each coarse tile and flood the page)', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 400 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 400 });
     try { await flush(700); ok(log.providers.length >= 3, 'base, hillshade and fallback were all created'); for (const pr of log.providers) ok(!pr.opts.minimumLevel, `minimumLevel ${pr.opts.minimumLevel} on ${String(pr.opts.url).slice(0, 40)}`); }
     finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: the globe base colour is neutral ground, not Cesium\'s default solid blue', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 60000 });
     try { eq(log.viewer.scene.globe.baseColor.css, '#26332b'); } finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: if no imagery tile loads within the watchdog time it swaps to NASA GIBS once, then says so if that also loads nothing', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 400 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 400 });
     try {
       ok(!log.removed, 'not yet'); await flush(550); eq(log.removed, 1, 'dead source replaced'); const added = log.layers[log.layers.length - 1]; eq(added.idx, 0, 'under the hillshade'); has(log.providers[log.providers.length - 1].opts.url, 'gibs.earthdata.nasa.gov');
       has(text(m.container), 'coarser NASA GIBS imagery is shown instead'); has(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'NASA GIBS'); lacks(text(m.container), 'No map imagery could be loaded');
@@ -258,12 +258,12 @@ export function register() {
     } finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: when imagery tiles load, nothing is swapped and no warning is shown', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 400 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 400 });
     try { await log.providers[0].request(); await flush(650); ok(!log.removed, 'no swap'); lacks(text(m.container), 'No map imagery'); lacks(text(m.container), 'coarser NASA'); ok(!q(m.container, '[data-testid="terrain3d-problem"]'), 'no problem line'); }
     finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: failing imagery is explained on screen with the first error', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 60000 });
     try {
       log.providers[0].setImpl(async () => { throw { statusCode: 404 }; }); await log.providers[0].request().catch(() => {}); await flush(1200);
       eq(text(q(m.container, '[data-testid="terrain3d-problem"]')), 'Imagery: no tile loaded, 1 failed (first error: HTTP 404).');
@@ -271,24 +271,24 @@ export function register() {
   });
   test('3D view: a blocked or failing elevation source is reported on screen (the sampler itself treats a missing tile as flat ground, which would hide it)', async () => {
     const prev = globalThis.fetch; globalThis.fetch = (u, i) => (String(u).includes('elevation-tiles-prod') ? Promise.resolve({ ok: false, status: 403 }) : prev(u, i));
-    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 60000 });
     try {
       const grid = await log.terrain.opts.callback(0, 0, 8); eq(grid.length, 65 * 65, 'the tile is still built (flat)'); ok(grid.every((v) => v === 0), 'flat ground'); await flush(1200);
       const t = text(q(m.container, '[data-testid="terrain3d-problem"]')); has(t, 'Terrain:'); has(t, 'elevation tile HTTP 403'); has(t, 'drawn flat');
     } finally { globalThis.fetch = prev; await m.unmount(); delete window.Cesium; }
     globalThis.fetch = (u, i) => (String(u).includes('elevation-tiles-prod') ? Promise.reject(new TypeError('Failed to fetch')) : prev(u, i));
-    const log2 = {}; const r2 = await open(log2, { watchdogMs: 60000 });
+    const log2 = {}; const r2 = await open(log2, { initialGround: 'satellite', watchdogMs: 60000 });
     try { await log2.terrain.opts.callback(1, 0, 9); await flush(1200); has(text(q(r2.m.container, '[data-testid="terrain3d-problem"]')), 'elevation tile: Failed to fetch'); } finally { globalThis.fetch = prev; await r2.m.unmount(); delete window.Cesium; }
   });
   test('3D view: errors Cesium itself reports for terrain tiles are shown too (not only our own sampling errors)', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 60000 });
     try {
       ok(log.terrain, 'the terrain provider is listened to'); log.terrain.fire({ error: { message: 'Failed to obtain terrain tile 3/2/1: worker blocked' } }); log.terrain.fire({ message: 'second' }); await flush(1200);
       eq(text(q(m.container, '[data-testid="terrain3d-problem"]')), 'Terrain engine: 2 tiles failed inside Cesium (first error: Failed to obtain terrain tile 3/2/1: worker blocked).');
     } finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: a start-up heartbeat keeps redrawing while tiles arrive, and stops when the view closes', async () => {
-    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite', watchdogMs: 60000 });
     try { await flush(300); const n0 = log.renders || 0; await flush(1100); ok((log.renders || 0) - n0 >= 2, `redrawn repeatedly after start-up settled (${(log.renders || 0) - n0} more)`); } finally { await m.unmount(); delete window.Cesium; }
     const after = log.renders; await flush(900); eq(log.renders, after, 'no redraws after close');
   });
@@ -323,7 +323,7 @@ export function register() {
   const open = async (log, props = {}) => { window.Cesium = fakeCesium(log); const closed = { n: 0 }; const Terrain3D = (await import('../src/components/Terrain3D.jsx')).default; const m = await mount(<Terrain3D center={{ lat: 26.9, lon: 75.8 }} zoom={12} onClose={() => closed.n++} {...props} />); await flush(40); return { m, closed }; };
 
   test('3D view: starts the viewer on free sources only, shows every attribution, and tears down on close', async () => {
-    const log = {}; const { m, closed } = await open(log);
+    const log = {}; const { m, closed } = await open(log, { initialGround: 'satellite' });
     try {
       ok(!q(m.container, '[data-testid="terrain3d-loading"]'), 'past the loading state'); eq(log.opts.baseLayer, false, 'no Cesium ion default imagery'); ok(log.opts.terrainProvider, 'our own terrain provider'); eq(log.opts.requestRenderMode, true);
       const credit = text(q(m.container, '[data-testid="terrain3d-credit"]')); for (const t of ['OpenFreeMap', 'OpenStreetMap', 'Tilezen', 'Sentinel-2 cloudless', 'EOX IT Services GmbH', 'Copernicus Sentinel data 2016']) has(credit, t); lacks(credit, 'NASA GIBS');
@@ -341,9 +341,9 @@ export function register() {
     } finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: if the sharper imagery keeps failing it swaps to NASA GIBS under the hillshade, once, and says so; a few errors are tolerated', async () => {
-    const log = {}; const { m } = await open(log);
+    const log = {}; const { m } = await open(log, { initialGround: 'satellite' });
     try {
-      eq(log.layers.length, 2, 'base imagery + hillshade'); const base = log.providers[0]; has(base.opts.url, 's2cloudless_3857'); eq(base.opts.maximumLevel, 14);
+      eq(log.layers.length, 3, 'base imagery + ground map (roads, water) + hillshade'); const base = log.providers[0]; has(base.opts.url, 's2cloudless_3857'); eq(base.opts.maximumLevel, 14);
       for (let i = 0; i < 5; i++) base.fire(); await flush(10); ok(!log.removed, 'below the limit: no swap'); lacks(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'NASA GIBS');
       base.fire(); await flush(20); eq(log.removed, 1, 'failed base layer removed'); const added = log.layers[log.layers.length - 1]; eq(added.idx, 0, 'fallback goes UNDER the hillshade'); has(added.prov === undefined ? '' : JSON.stringify(log.providers[log.providers.length - 1].opts.url), 'gibs.earthdata.nasa.gov');
       eq(log.providers[log.providers.length - 1].opts.maximumLevel, 9); has(text(m.container), 'coarser NASA GIBS imagery is shown instead'); has(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'NASA GIBS'); lacks(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'EOX');
@@ -409,5 +409,28 @@ export function register() {
   test('3D launcher: without a slot (map control not created) it renders no button', async () => {
     const m = await mount(<View3DLauncher slot={null} zoom={15} env={ON} getView={() => ({ lat: 1, lon: 2, zoom: 15 })} />);
     try { ok(!q(m.container, '[data-testid="open-3d"]') && !document.querySelector('[data-testid="open-3d"]')); } finally { await m.unmount(); }
+  });
+
+  // ------------------------------------------------------------------ ground: stylised (default) vs satellite
+  test('3D view ground: Stylised is the default - the satellite layer is hidden (never requested, never "fails" or swaps), the ground map is solid, and the satellite credit is not claimed', async () => {
+    const log = {}; const { m } = await open(log, { watchdogMs: 300 });
+    try {
+      eq(log.layers.length, 3, 'base + ground map + hillshade'); eq(log.layers[0].show, false, 'satellite layer hidden'); eq(log.providers[1].opts.url.includes('world-drape'), true, 'ground map provider'); eq(log.providers[1].opts.maximumLevel, 18);
+      await flush(650); ok(!log.removed, 'a hidden satellite layer must not trigger the dead-source swap'); lacks(text(m.container), 'No map imagery'); lacks(text(m.container), 'Imagery: no tile');
+      const credit = text(q(m.container, '[data-testid="terrain3d-credit"]')); has(credit, 'OpenFreeMap'); lacks(credit, 'EOX'); lacks(credit, 'NASA GIBS');
+      eq(byLabel(m.container, 'Time of day') != null, true);
+      const st = buttonWith(m.container, 'Stylised'), sat = buttonWith(m.container, 'Satellite'); eq([st.getAttribute('aria-pressed'), sat.getAttribute('aria-pressed')], ['true', 'false']);
+    } finally { await m.unmount(); }
+    delete window.Cesium;
+  });
+  test('3D view ground: switching to Satellite shows the satellite layer, rebuilds only the ground map (now a light overlay) and credits EOX; switching back hides it again', async () => {
+    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    try {
+      const before = log.layers.length; await click(buttonWith(m.container, 'Satellite')); await flush(20);
+      eq(log.layers[0].show, true, 'satellite layer shown'); eq(log.layers.length, before + 1, 'one new ground layer'); eq(log.removed, 1, 'the old ground layer was removed, nothing else');
+      has(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'EOX IT Services GmbH'); eq(buttonWith(m.container, 'Satellite').getAttribute('aria-pressed'), 'true');
+      await click(buttonWith(m.container, 'Stylised')); await flush(20); eq(log.layers[0].show, false); eq(log.removed, 2); lacks(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'EOX');
+    } finally { await m.unmount(); }
+    delete window.Cesium;
   });
 }
