@@ -141,7 +141,7 @@ export function register() {
   test('3D imagery: EOX 2016 (the only commercially licensed EOX mosaic) by default with a GIBS fallback; custom https template accepted; bad one falls back with a warning', () => {
     const now = new Date('2026-11-21T00:30:00Z'); has(gibsUrl(now), '/2026-11-20/'); has(gibsUrl(now), '{z}/{y}/{x}.jpg');
     const d = imageryConfig({}, now); eq([d.source, d.maxZoom, d.url, d.attribution], ['eox2016', 14, EOX_2016_URL, EOX_2016_ATTRIBUTION]); eq([d.fallback.source, d.fallback.maxZoom, d.fallback.attribution], ['gibs', 9, GIBS_ATTRIBUTION]);
-    ok(/s2cloudless-2016_3857/.test(EOX_2016_URL) && !/s2cloudless-20(1[89]|2\d)/.test(EOX_2016_URL), 'only the CC BY 2016 layer; later EOX mosaics are non-commercial'); has(EOX_2016_ATTRIBUTION, 'Contains modified Copernicus Sentinel data 2016'); has(EOX_2016_ATTRIBUTION, 'EOX IT Services GmbH');
+    ok(/s2cloudless_3857/.test(EOX_2016_URL) && !/s2cloudless-20(1[89]|2\d)/.test(EOX_2016_URL), 'only the CC BY 2016 layer; later EOX mosaics are non-commercial'); has(EOX_2016_ATTRIBUTION, 'Contains modified Copernicus Sentinel data 2016 & 2017'); has(EOX_2016_ATTRIBUTION, 'EOX IT Services GmbH');
     eq(imageryConfig({ VITE_3D_IMAGERY_SOURCE: 'gibs' }, now).source, 'gibs'); ok(!imageryConfig({ VITE_3D_IMAGERY_SOURCE: 'gibs' }, now).fallback, 'GIBS has no further fallback');
     const c = imageryConfig({ VITE_3D_IMAGERY_URL: 'https://t.example/{z}/{x}/{y}.jpg', VITE_3D_IMAGERY_MAX_ZOOM: '14', VITE_3D_IMAGERY_ATTRIBUTION: 'Ours' }, now); eq([c.source, c.maxZoom, c.attribution, c.fallback.source], ['custom', 14, 'Ours', 'gibs']);
     eq(imageryConfig({ VITE_3D_IMAGERY_URL: 'https://t.example/{z}/{x}/{y}.jpg', VITE_3D_IMAGERY_MAX_ZOOM: '99' }, now).maxZoom, 19);
@@ -334,7 +334,7 @@ export function register() {
   test('3D view: if the sharper imagery keeps failing it swaps to NASA GIBS under the hillshade, once, and says so; a few errors are tolerated', async () => {
     const log = {}; const { m } = await open(log);
     try {
-      eq(log.layers.length, 2, 'base imagery + hillshade'); const base = log.providers[0]; has(base.opts.url, 's2cloudless-2016_3857'); eq(base.opts.maximumLevel, 14);
+      eq(log.layers.length, 2, 'base imagery + hillshade'); const base = log.providers[0]; has(base.opts.url, 's2cloudless_3857'); eq(base.opts.maximumLevel, 14);
       for (let i = 0; i < 5; i++) base.fire(); await flush(10); ok(!log.removed, 'below the limit: no swap'); lacks(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'NASA GIBS');
       base.fire(); await flush(20); eq(log.removed, 1, 'failed base layer removed'); const added = log.layers[log.layers.length - 1]; eq(added.idx, 0, 'fallback goes UNDER the hillshade'); has(added.prov === undefined ? '' : JSON.stringify(log.providers[log.providers.length - 1].opts.url), 'gibs.earthdata.nasa.gov');
       eq(log.providers[log.providers.length - 1].opts.maximumLevel, 9); has(text(m.container), 'coarser NASA GIBS imagery is shown instead'); has(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'NASA GIBS'); lacks(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'EOX');
