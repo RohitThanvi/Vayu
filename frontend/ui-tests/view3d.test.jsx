@@ -1,7 +1,7 @@
 import { test, mount, flush, click, key, text, q, qa, buttonWith, byLabel, eq, ok, has, lacks } from './harness.jsx';
 import geojsonvt from 'geojson-vt';
 import vtpbf from 'vt-pbf';
-import { TILE, LRU, altitudeForZoom, decodeTerrarium, hash01, lonLatToGlobalPixel, lonLatToTile, metersPerPixel, tileCorner, tilesCoveringCircle } from '../src/lib/view3d/geo.js';
+import { TILE, LRU, INITIAL_MAX_ALTITUDE_M, initialAltitudeForZoom, altitudeForZoom, decodeTerrarium, hash01, lonLatToGlobalPixel, lonLatToTile, metersPerPixel, tileCorner, tilesCoveringCircle } from '../src/lib/view3d/geo.js';
 import { createElevationSampler } from '../src/lib/view3d/elevation.js';
 import { createBaseImageryProvider, createHillshadeProvider, createTerrainProvider, watchImageryErrors, zoomForLevel } from '../src/lib/view3d/terrain.js';
 import { BUILDING_ZOOM, buildingColorHex, footprintBase, getTileTemplate, parseBuildings, resetTileTemplate, tileUrl } from '../src/lib/view3d/buildings.js';
@@ -93,7 +93,7 @@ export function register() {
     const ctx = { putImageData: (img) => calls.push(img) }, cv = { getContext: () => ctx };
     const rgba = new Uint8ClampedArray(TILE * TILE * 4).fill(9);
     const p = createHillshadeProvider(C, { hillshade: async (z, x, y) => { calls.push([z, x, y]); return rgba; } }, { minZoom: 7, maxZoom: 15, credit: 'k', makeCanvas: () => cv });
-    eq([made.minimumLevel, made.maximumLevel, made.credit], [7, 15, 'k']); has(made.url, '{z}/{x}/{y}');
+    eq([made.minimumLevel, made.maximumLevel, made.credit], [undefined, 15, 'k'], 'minimumLevel must stay unset: a high one makes Cesium load every tile at that level under each coarse tile'); has(made.url, '{z}/{x}/{y}');
     const out = await p.requestImage(3, 4, 11); ok(out === cv); eq(calls[0], [11, 3, 4]); ok(calls[1].data === rgba && calls[1].width === 256);
     let base = null; createBaseImageryProvider({ UrlTemplateImageryProvider: class { constructor(o) { base = o; } } }, { url: 'https://x/{z}/{x}/{y}.jpg', maxZoom: 9, attribution: 'a' }); eq([base.url, base.maximumLevel, base.credit], ['https://x/{z}/{x}/{y}.jpg', 9, 'a']);
   });
@@ -182,8 +182,9 @@ export function register() {
     const d = createTileStats(); d.imagery({ ok: false, message: 'x'.repeat(500) }); has(problemText(d.stats, 0), 'Imagery: no tile loaded, 1 failed'); ok(problemText(d.stats, 0).length < 260, 'long errors are cut');
     d.resetImagery(); eq(d.stats.imagery, { ok: 0, fail: 0, first: null }); eq(problemText(d.stats, 0), null);
     const w = createTileStats(); w.mesh({ ok: false, message: 'worker failed' }); eq(problemText(w.stats, 0), 'Terrain engine: 1 tile failed inside Cesium (first error: worker failed).'); w.mesh({ ok: false }); has(problemText(w.stats, 0), '2 tiles failed inside Cesium');
-    const e = createTileStats(); e.terrain({ ok: false, message: 'boom' }); eq(problemText(e.stats, 0), 'Terrain: 1 tile could not be built from elevation data and is drawn flat (first error: boom).');
-    e.terrain({ ok: false }); has(problemText(e.stats, 0), '2 tiles could not be built'); has(problemText(e.stats, 0), 'are drawn flat'); has(problemText(e.stats, 0), 'first error: boom');
+    const e = createTileStats(); e.terrain({ ok: false, message: 'boom' }); eq(problemText(e.stats, 0), 'Terrain: 1 elevation problem; the affected ground is drawn flat (first error: boom).');
+    e.terrain({ ok: false }); has(problemText(e.stats, 0), '2 elevation problems'); has(problemText(e.stats, 0), 'first error: boom');
+    const bl = createTileStats(); bl.buildings({ ok: false, message: 'bad tile' }); eq(problemText(bl.stats, 0), 'Buildings: 1 tile failed (first error: bad tile).'); bl.buildings({ ok: false }); has(problemText(bl.stats, 0), 'Buildings: 2 tiles failed');
     eq([errMessage(new Error('m')), errMessage({ statusCode: 403 }), errMessage({ type: 'error' }), errMessage('plain'), errMessage(null)], ['m', 'HTTP 403', 'error', 'plain', 'null']);
   });
   test('3D terrain: a tile that cannot be sampled is returned FLAT (never failed), and the failure is reported', async () => {
@@ -195,6 +196,33 @@ export function register() {
     g = await mk(async () => null).callback(0, 0, 3); eq(g.length, 65 * 65); eq(res.pop().ok, false);
     await createTerrainProvider(C, { sampleGrid: async () => good }).o.callback(0, 0, 0);            // no onResult: still fine
   });
+  test('3D hillshade: levels below the shading range get one shared transparent tile and cost nothing (no elevation fetch, no computation)', async () => {
+    const calls = []; globalThis.ImageData = class { constructor(d, w, h) { this.data = d; this.width = w; this.height = h; } };
+    const mk = () => ({ width: 0, height: 0, getContext: () => ({ putImageData: () => {} }) });
+    const C = { UrlTemplateImageryProvider: class { constructor(o) { this.o = o; } } }, sampler = { hillshade: async (z, x, y) => { calls.push([z, x, y]); return new Uint8ClampedArray(TILE * TILE * 4); } };
+    const realDoc = globalThis.document; globalThis.document = { createElement: () => mk() };
+    try {
+      const p = createHillshadeProvider(C, sampler, { minZoom: 7 }); const a = await p.requestImage(0, 0, 0), b = await p.requestImage(5, 3, 6);
+      eq(calls.length, 0, 'no elevation work below zoom 7'); ok(a === b, 'one shared transparent canvas'); eq([a.width, a.height], [1, 1]); eq(p.o.minimumLevel, undefined);
+      await p.requestImage(1, 1, 7); await p.requestImage(2, 2, 8); eq(calls, [[7, 1, 1], [8, 2, 2]], 'shading starts exactly at the minimum zoom');
+      for (let i = 0; i < 2000; i++) await p.requestImage(i, i, i % 7); eq(calls.length, 2, 'two thousand coarse-level requests still cost nothing');
+    } finally { globalThis.document = realDoc; }
+  });
+  test('3D camera: the start altitude is capped so buildings (loaded below 9 km) are in range the moment the view opens', () => {
+    eq(INITIAL_MAX_ALTITUDE_M, 4500); ok(INITIAL_MAX_ALTITUDE_M < 9000, 'below the 9 km building limit');
+    for (const z of [11, 12, 13, 14, 16, 18, 20]) { const a = initialAltitudeForZoom(z, 26.9); ok(a >= 700 && a <= 4500, `zoom ${z}: ${a} m`); }
+    ok(altitudeForZoom(11, 26.9) > 9000, 'the uncapped city-zoom altitude really was beyond the building limit (the bug this cap fixes)');
+    eq(initialAltitudeForZoom(18, 26.9), altitudeForZoom(18, 26.9), 'a close map zoom is not raised'); ok(initialAltitudeForZoom(11, 26.9) >= initialAltitudeForZoom(14, 26.9), 'still higher when the map was higher');
+    eq(initialAltitudeForZoom(null, null), Math.min(altitudeForZoom(null, null), 4500), 'unknown zoom does not break it');
+  });
+  test('3D view: tile results still arriving from a replaced imagery provider are not counted against the new one', async () => {
+    const log = {}; const { m } = await open(log, { watchdogMs: 300 });
+    try {
+      await flush(500); eq(log.removed, 1, 'swapped to the fallback'); const old = log.providers[0]; old.setImpl(async () => { throw { statusCode: 404 }; });
+      for (let i = 0; i < 4; i++) await old.request(1, 1, 5).catch(() => {}); await log.providers[log.providers.length - 1].request(); await flush(1300);
+      ok(!q(m.container, '[data-testid="terrain3d-problem"]') || !/failed/.test(text(q(m.container, '[data-testid="terrain3d-problem"]'))), 'the old source\'s late failures are not blamed on the fallback');
+    } finally { await m.unmount(); delete window.Cesium; }
+  });
   test('3D imagery: per-tile results are counted, errors are rethrown, a throttled (undefined) answer passes through uncounted', async () => {
     class P { constructor(o) { this.o = o; this.impl = async () => 'img'; } requestImage(x, y, l, r) { return this.impl(x, y, l, r); } }
     const C = { UrlTemplateImageryProvider: P }, cfg = { url: 'u', maxZoom: 9, attribution: 'a' }, res = [];
@@ -202,6 +230,11 @@ export function register() {
     p.impl = async () => { throw { statusCode: 404 }; }; let thrown = null; try { await p.requestImage(1, 2, 4); } catch (e) { thrown = e; } eq(thrown, { statusCode: 404 }, 'the original error still reaches Cesium'); eq(res.pop(), { ok: false, level: 4, message: 'HTTP 404' });
     p.impl = () => undefined; eq(p.requestImage(1, 2, 5), undefined); eq(res.length, 0, 'Cesium\'s throttled answer is not a tile result');
     const plain = createBaseImageryProvider(C, cfg); eq(await plain.requestImage(0, 0, 0), 'img'); eq(createBaseImageryProvider({ UrlTemplateImageryProvider: class { constructor() {} } }, cfg, { onResult: () => {} }) instanceof Object, true, 'a provider without requestImage is left alone');
+  });
+  test('3D view: no imagery layer the view creates sets a minimumLevel (Cesium would then load every tile at that level under each coarse tile and flood the page)', async () => {
+    const log = {}; const { m } = await open(log, { watchdogMs: 400 });
+    try { await flush(700); ok(log.providers.length >= 3, 'base, hillshade and fallback were all created'); for (const pr of log.providers) ok(!pr.opts.minimumLevel, `minimumLevel ${pr.opts.minimumLevel} on ${String(pr.opts.url).slice(0, 40)}`); }
+    finally { await m.unmount(); delete window.Cesium; }
   });
   test('3D view: the globe base colour is neutral ground, not Cesium\'s default solid blue', async () => {
     const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
@@ -226,6 +259,17 @@ export function register() {
       log.providers[0].setImpl(async () => { throw { statusCode: 404 }; }); await log.providers[0].request().catch(() => {}); await flush(1200);
       eq(text(q(m.container, '[data-testid="terrain3d-problem"]')), 'Imagery: no tile loaded, 1 failed (first error: HTTP 404).');
     } finally { await m.unmount(); delete window.Cesium; }
+  });
+  test('3D view: a blocked or failing elevation source is reported on screen (the sampler itself treats a missing tile as flat ground, which would hide it)', async () => {
+    const prev = globalThis.fetch; globalThis.fetch = (u, i) => (String(u).includes('elevation-tiles-prod') ? Promise.resolve({ ok: false, status: 403 }) : prev(u, i));
+    const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
+    try {
+      const grid = await log.terrain.opts.callback(0, 0, 8); eq(grid.length, 65 * 65, 'the tile is still built (flat)'); ok(grid.every((v) => v === 0), 'flat ground'); await flush(1200);
+      const t = text(q(m.container, '[data-testid="terrain3d-problem"]')); has(t, 'Terrain:'); has(t, 'elevation tile HTTP 403'); has(t, 'drawn flat');
+    } finally { globalThis.fetch = prev; await m.unmount(); delete window.Cesium; }
+    globalThis.fetch = (u, i) => (String(u).includes('elevation-tiles-prod') ? Promise.reject(new TypeError('Failed to fetch')) : prev(u, i));
+    const log2 = {}; const r2 = await open(log2, { watchdogMs: 60000 });
+    try { await log2.terrain.opts.callback(1, 0, 9); await flush(1200); has(text(q(r2.m.container, '[data-testid="terrain3d-problem"]')), 'elevation tile: Failed to fetch'); } finally { globalThis.fetch = prev; await r2.m.unmount(); delete window.Cesium; }
   });
   test('3D view: errors Cesium itself reports for terrain tiles are shown too (not only our own sampling errors)', async () => {
     const log = {}; const { m } = await open(log, { watchdogMs: 60000 });
@@ -264,6 +308,7 @@ export function register() {
   const fakeCesium = (log) => { const C = deep();
     C.UrlTemplateImageryProvider = function (opts) { const p = deep(), hs = []; p.errorEvent = { addEventListener: (h) => hs.push(h), removeEventListener: (h) => { const k = hs.indexOf(h); if (k >= 0) hs.splice(k, 1); } }; let impl = async () => ({ img: 1 }); p.requestImage = (...a) => impl(...a); (log.providers = log.providers || []).push({ opts, fire: () => hs.slice().forEach((h) => h({})), request: (x = 1, y = 1, l = 5) => p.requestImage(x, y, l), setImpl: (f) => { impl = f; } }); return p; };
     C.Color = { fromCssColorString: (c) => ({ css: c }) };
+    C.GeographicTilingScheme = function () { this.tileXYToRectangle = () => ({ west: 75.7, south: 26.9, east: 75.8, north: 27.0 }); }; C.Math = { toDegrees: (v) => v, toRadians: (d) => (d * Math.PI) / 180 };
     C.CustomHeightmapTerrainProvider = function (opts) { const p = deep(), hs = []; p.errorEvent = { addEventListener: (h) => hs.push(h), removeEventListener: () => {} }; log.terrain = { opts, fire: (e) => hs.forEach((h) => h(e)) }; return p; };
     C.Viewer = function (el, opts) { log.opts = opts; log.el = el; const v = deep(); const sc = deep(); sc.requestRender = () => { log.renders = (log.renders || 0) + 1; }; v.scene = sc; log.layers = []; v.imageryLayers = { addImageryProvider: (prov, idx) => { const l = { alpha: 1, prov, idx }; log.layers.push(l); return l; }, remove: (l) => { log.removed = (log.removed || 0) + 1; log.removedLayer = l; } }; v.destroy = () => { log.destroyed = (log.destroyed || 0) + 1; }; v.isDestroyed = () => false; log.viewer = v; return v; }; return C; };
   const open = async (log, props = {}) => { window.Cesium = fakeCesium(log); const closed = { n: 0 }; const Terrain3D = (await import('../src/components/Terrain3D.jsx')).default; const m = await mount(<Terrain3D center={{ lat: 26.9, lon: 75.8 }} zoom={12} onClose={() => closed.n++} {...props} />); await flush(40); return { m, closed }; };
@@ -346,6 +391,11 @@ export function register() {
     const draw = src.indexOf('map.addControl(dc);'), slot = src.indexOf('createView3dSlot(L, map)'); ok(draw > 0 && slot > draw, 'the 3D slot is created after the draw control, so it sits below it');
     ok(src.slice(draw, slot).split('\n').length < 6, 'directly after the draw control, with no other control in between'); has(src, 'view3dEnabled(import.meta.env)'); has(src, 'onView3dSlot={setView3dSlot}');
     ok(/<View3DLauncher slot=\{view3dSlot\} zoom=\{mapZoom\}/.test(src), 'launcher receives the slot and the live zoom'); ok(!/position: 'fixed', left: 12, bottom: 96/.test(read('src/components/View3DLauncher.jsx')), 'the old floating button style is gone');
+  });
+  test('3D camera wiring (source check): the view starts at the capped altitude, and the hillshade layer is created without a minimumLevel option', async () => {
+    const fs = await import('node:fs'); const t3d = fs.readFileSync(`${process.cwd()}/src/components/Terrain3D.jsx`, 'utf8'), terr = fs.readFileSync(`${process.cwd()}/src/lib/view3d/terrain.js`, 'utf8');
+    has(t3d, 'initialAltitudeForZoom(zoom, center.lat)'); ok(!/[^a-zA-Z]altitudeForZoom\(/.test(t3d), 'the uncapped altitude function is not used by the view');
+    ok(!/minimumLevel\s*:/.test(terr), 'no provider in terrain.js sets minimumLevel');
   });
   test('3D launcher: without a slot (map control not created) it renders no button', async () => {
     const m = await mount(<View3DLauncher slot={null} zoom={15} env={ON} getView={() => ({ lat: 1, lon: 2, zoom: 15 })} />);

@@ -5,8 +5,8 @@ import { createTerrainProvider, createBaseImageryProvider, createHillshadeProvid
 import { imageryConfig } from '../lib/view3d/imagery.js';
 import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingTilesAround, footprintBase, getTileTemplate, parseBuildings, tileUrl, BUILDING_ZOOM } from '../lib/view3d/buildings.js';
 import { QUALITY, detectQuality, utcForSolarHour } from '../lib/view3d/quality.js';
-import { altitudeForZoom, tileCorner } from '../lib/view3d/geo.js';
-import { createTileStats, problemText } from '../lib/view3d/diagnostics.js';
+import { initialAltitudeForZoom, tileCorner } from '../lib/view3d/geo.js';
+import { createTileStats, errMessage, problemText } from '../lib/view3d/diagnostics.js';
 
 // Optional 3D view: free, commercial-safe data only (no Cesium ion, no Google tiles). Terrain = AWS/Mapzen Terrain Tiles, relief = computed hillshade, buildings = OpenFreeMap (OSM),
 // imagery = EOX Sentinel-2 cloudless 2016 by default (falls back to NASA GIBS). It sits on top of the app as an overlay and is off unless VITE_ENABLE_3D_VIEW=1. See README, "Optional 3D view".
@@ -24,15 +24,17 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
     (async () => {
       try {
         const Cesium = await loadCesium(); if (cancelled) return;
+        const tileStats = createTileStats(), t0 = Date.now(), note = (m) => setNotes((n) => (n.includes(m) ? n : [...n, m]));
+        // Elevation tile download. A failure is REPORTED (the sampler treats a missing tile as flat ground, which would otherwise hide a blocked or offline elevation source) and then re-thrown/returned as before.
         const fetchTile = async (z, x, y) => {
           const ctl = new AbortController(); aborters.add(ctl);
           try {
-            const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, { signal: ctl.signal }); if (!r.ok) return null;
+            const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, { signal: ctl.signal });
+            if (!r.ok) { tileStats.terrain({ ok: false, message: `elevation tile HTTP ${r.status}` }); return null; }
             const bmp = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = c.height = 256;
             const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0); return ctx.getImageData(0, 0, 256, 256).data;
-          } finally { aborters.delete(ctl); }
+          } catch (e) { if (e.name !== 'AbortError') tileStats.terrain({ ok: false, message: `elevation tile: ${errMessage(e)}` }); throw e; } finally { aborters.delete(ctl); }
         };
-        const tileStats = createTileStats(), t0 = Date.now(), note = (m) => setNotes((n) => (n.includes(m) ? n : [...n, m]));
         const sampler = createElevationSampler({ fetchTile, cacheSize: QUALITY[quality].elevationCache }), img = imageryConfig(import.meta.env);
         setImgInfo({ source: img.source, attribution: img.attribution }); if (img.warning) note(img.warning);
         // Errors Cesium raises itself for terrain tiles (building the mesh, its web workers) never pass through our sampler, so listen for them too.
@@ -45,7 +47,8 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         const scene = viewer.scene, globe = scene.globe;
         // Where no imagery has loaded, show a neutral ground colour. Cesium's default is solid blue, which looks like a broken blue screen rather than "no imagery".
         globe.baseColor = Cesium.Color.fromCssColorString('#26332b');
-        const baseProvider = createBaseImageryProvider(Cesium, img, { onResult: tileStats.imagery }); let baseLayer = viewer.imageryLayers.addImageryProvider(baseProvider), swapped = false;
+        let swapped = false;      // results still arriving from a REPLACED imagery provider must not be counted against its successor
+        const baseProvider = createBaseImageryProvider(Cesium, img, { onResult: (r) => { if (!swapped) tileStats.imagery(r); } }); let baseLayer = viewer.imageryLayers.addImageryProvider(baseProvider);
         // The sharper imagery's URL could not be tested from the dev sandbox. Two independent ways to notice a dead source: repeated tile errors, or simply no tile loading within watchdogMs. Either swaps once to the coarse
         // NASA GIBS layer (under the hillshade); if that also loads nothing, the view says so and carries on with relief shading and buildings.
         const swapToFallback = (why) => {
@@ -73,7 +76,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
         const apply = (qk) => { const q = QUALITY[qk]; viewer.useBrowserRecommendedResolution = qk !== 'high'; viewer.resolutionScale = q.resolutionScale; globe.maximumScreenSpaceError = q.maximumScreenSpaceError; scene.msaaSamples = q.msaaSamples; viewer.shadows = !!q.shadows; if (q.shadows) { viewer.shadowMap.softShadows = true; viewer.shadowMap.size = 2048; viewer.shadowMap.maximumDistance = 6000; } scene.requestRender(); };
         api.current.applyQuality = apply; apply(quality);
 
-        const alt = altitudeForZoom(zoom, center.lat), pitch = -38, back = alt / Math.tan(-pitch * Math.PI / 180) / 111320;
+        const alt = initialAltitudeForZoom(zoom, center.lat), pitch = -38, back = alt / Math.tan(-pitch * Math.PI / 180) / 111320;
         const home = () => viewer.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(center.lon, center.lat - back, alt), orientation: { heading: 0, pitch: Cesium.Math.toRadians(pitch), roll: 0 } });
         api.current.home = home; home();
 
@@ -91,7 +94,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
             const r = await fetch(tileUrl(tpl, BUILDING_ZOOM, t.x, t.y), { signal: ctl.signal }); if (!r.ok) { tiles.delete(key); return 0; }
             const list = parseBuildings(await r.arrayBuffer(), BUILDING_ZOOM, t.x, t.y), nw = tileCorner(BUILDING_ZOOM, t.x, t.y), se = tileCorner(BUILDING_ZOOM, t.x + 1, t.y + 1);
             await sampler.prefetch(nw.lon, se.lat, se.lon, nw.lat, ELEV_ZOOM); if (cancelled || my !== gen) { tiles.delete(key); return 0; }
-            const instances = [], hAt = (lo, la) => sampler.heightNow(lo, la, ELEV_ZOOM);
+            const instances = [], hAt = (lo, la) => sampler.heightNow(lo, la, ELEV_ZOOM) ?? 0;      // no elevation (blocked/offline): buildings stand on flat ground, matching the flat terrain, instead of vanishing
             for (const b of list) {
               const base = footprintBase(b.rings[0], hAt); if (base == null) continue;
               const flat = (ring) => ring.flatMap(([lo, la]) => [lo, la]);
@@ -104,7 +107,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000 }) 
             if (!instances.length) return 0;
             const primitive = new Cesium.Primitive({ geometryInstances: instances, appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }), asynchronous: true, shadows: Cesium.ShadowMode.ENABLED });
             scene.primitives.add(primitive); tiles.set(key, { primitive, n: instances.length }); scene.requestRender(); return instances.length;
-          } catch (e) { tiles.delete(key); if (e.name !== 'AbortError') setNotes((n) => (n.includes('Some building tiles could not be loaded.') ? n : [...n, 'Some building tiles could not be loaded.'])); return 0; }
+          } catch (e) { tiles.delete(key); if (e.name !== 'AbortError') { tileStats.buildings({ ok: false, message: errMessage(e) }); console.warn('[Vayu 3D] building tile failed:', e); setNotes((n) => (n.includes('Some building tiles could not be loaded.') ? n : [...n, 'Some building tiles could not be loaded.'])); } return 0; }
           finally { aborters.delete(ctl); }
         };
         const refresh = async () => {

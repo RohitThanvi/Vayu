@@ -34,6 +34,11 @@ export function decodeTerrarium(rgba) {
 }
 
 /** Initial camera height (m) that roughly frames what a Leaflet map at this zoom shows (about 800 px tall). Clamped to a sensible 3D range. */
+/** Where the 3D camera starts. Buildings are only loaded when the camera is below 9 km, and a city-scale map zoom would otherwise start it at 15 km or more (an empty-looking, buildingless view), so the start is capped:
+ *  close enough to see relief and buildings at once. The user can still zoom out. */
+export const INITIAL_MAX_ALTITUDE_M = 4500;
+export const initialAltitudeForZoom = (zoom, lat) => Math.min(altitudeForZoom(zoom, lat), INITIAL_MAX_ALTITUDE_M);
+
 export function altitudeForZoom(zoom, lat) {
   const z = Number.isFinite(zoom) ? zoom : 10;
   return clamp(metersPerPixel(lat || 0, z) * 800 * 1.1, 700, 120000);
