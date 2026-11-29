@@ -6,6 +6,7 @@
 //  * OVERRIDE  VITE_3D_IMAGERY_URL (https template with {z}/{x}/{y}) + VITE_3D_IMAGERY_ATTRIBUTION + VITE_3D_IMAGERY_MAX_ZOOM: your own licensed imagery.  VITE_3D_IMAGERY_SOURCE=gibs forces the fallback source.
 export const GIBS_ATTRIBUTION = 'Imagery: NASA GIBS / Worldview (MODIS)';
 export const EOX_2016_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
+export const EOX_2016_MAX_ZOOM = 14;   // native level range of the layer as assumed here (NOT verified against the live server); Leaflet overscales beyond it
 export const EOX_2016_ATTRIBUTION = 'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)';
 export function gibsUrl(now = new Date()) {
   const d = new Date(now.getTime()); d.setUTCDate(d.getUTCDate() - 1);                         // GIBS has ~1 day latency and no "latest" alias in plain XYZ URLs
@@ -22,5 +23,5 @@ export function imageryConfig(env = {}, now = new Date()) {
     if (ok) return { source: 'custom', url, maxZoom: Math.min(Math.max(parseInt(env.VITE_3D_IMAGERY_MAX_ZOOM, 10) || 13, 1), 19), attribution: (env.VITE_3D_IMAGERY_ATTRIBUTION || '').trim() || 'Imagery: custom source', fallback: gibs(now) };
     return gibs(now, { warning: 'VITE_3D_IMAGERY_URL must be an https URL containing {z}, {x} and {y}; using NASA GIBS instead.' });
   }
-  return { source: 'eox2016', url: EOX_2016_URL, maxZoom: 14, attribution: EOX_2016_ATTRIBUTION, fallback: gibs(now) };
+  return { source: 'eox2016', url: EOX_2016_URL, maxZoom: EOX_2016_MAX_ZOOM, attribution: EOX_2016_ATTRIBUTION, fallback: gibs(now) };
 }

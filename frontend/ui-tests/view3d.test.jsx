@@ -1,11 +1,13 @@
 import { test, mount, flush, click, key, text, q, qa, buttonWith, byLabel, eq, ok, has, lacks } from './harness.jsx';
+import fs from 'node:fs';
+import path from 'node:path';
 import geojsonvt from 'geojson-vt';
 import vtpbf from 'vt-pbf';
 import { TILE, LRU, INITIAL_MAX_ALTITUDE_M, initialAltitudeForZoom, altitudeForZoom, decodeTerrarium, hash01, lonLatToGlobalPixel, lonLatToTile, metersPerPixel, tileCorner, tilesCoveringCircle } from '../src/lib/view3d/geo.js';
 import { createElevationSampler } from '../src/lib/view3d/elevation.js';
 import { createBaseImageryProvider, createHillshadeProvider, createTerrainProvider, watchImageryErrors, zoomForLevel } from '../src/lib/view3d/terrain.js';
 import { BUILDING_ZOOM, buildingColorHex, footprintBase, getTileTemplate, parseBuildings, resetTileTemplate, tileUrl } from '../src/lib/view3d/buildings.js';
-import { EOX_2016_ATTRIBUTION, EOX_2016_URL, GIBS_ATTRIBUTION, gibsUrl, imageryConfig } from '../src/lib/view3d/imagery.js';
+import { EOX_2016_ATTRIBUTION, EOX_2016_MAX_ZOOM, EOX_2016_URL, GIBS_ATTRIBUTION, gibsUrl, imageryConfig } from '../src/lib/view3d/imagery.js';
 import { QUALITY, detectQuality, utcForSolarHour, view3dEnabled, VIEW3D_MIN_MAP_ZOOM, view3dVisible } from '../src/lib/view3d/quality.js';
 import { createView3dSlot } from '../src/lib/view3d/slot.js';
 import { createTileStats, problemText, errMessage } from '../src/lib/view3d/diagnostics.js';
@@ -146,6 +148,13 @@ export function register() {
     const c = imageryConfig({ VITE_3D_IMAGERY_URL: 'https://t.example/{z}/{x}/{y}.jpg', VITE_3D_IMAGERY_MAX_ZOOM: '14', VITE_3D_IMAGERY_ATTRIBUTION: 'Ours' }, now); eq([c.source, c.maxZoom, c.attribution, c.fallback.source], ['custom', 14, 'Ours', 'gibs']);
     eq(imageryConfig({ VITE_3D_IMAGERY_URL: 'https://t.example/{z}/{x}/{y}.jpg', VITE_3D_IMAGERY_MAX_ZOOM: '99' }, now).maxZoom, 19);
     for (const bad of ['http://t.example/{z}/{x}/{y}.jpg', 'https://t.example/{z}/{x}.jpg']) { const r = imageryConfig({ VITE_3D_IMAGERY_URL: bad }, now); eq(r.source, 'gibs'); has(r.warning, 'https'); }
+  });
+  test('licence: the 2D map True Color layer uses the shared CC BY 2016 EOX layer, never a year-suffixed (non-commercial) one', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src', 'App.jsx'), 'utf8');
+    ok(!/s2cloudless-20\d\d/.test(src), 'App.jsx must not name a year-suffixed EOX layer (2018 onward are CC BY-NC-SA)');
+    ok(/const EOX_TRUE_COLOR_URL = EOX_2016_URL;/.test(src), '2D True Color must reuse the shared URL');
+    ok(/maxNativeZoom: EOX_2016_MAX_ZOOM/.test(src), '2D layer overscales past the native level instead of requesting missing tiles');
+    eq(EOX_2016_MAX_ZOOM, 14);
   });
   test('3D imagery: the error watcher fires once at the limit, ignores later errors, and can be unsubscribed', () => {
     const mk = () => { const hs = []; return { hs, errorEvent: { addEventListener: (h) => hs.push(h), removeEventListener: (h) => { const k = hs.indexOf(h); if (k >= 0) hs.splice(k, 1); } } }; };

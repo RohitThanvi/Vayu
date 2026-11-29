@@ -35,6 +35,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { useSatelliteTracker } from './hooks/useSatelliteTracker';
 import { useAircraftTracker } from './hooks/useAircraftTracker';
 import { useWindField } from './hooks/useWindField';
+import { EOX_2016_URL, EOX_2016_ATTRIBUTION, EOX_2016_MAX_ZOOM } from './lib/view3d/imagery.js';
 
 // Any string that ends up interpolated into a raw HTML string passed to
 // Leaflet's bindPopup() (Leaflet has no JSX-style auto-escaping — it's
@@ -95,9 +96,9 @@ const SATELLITE_LAYERS = {
   // backend round-trip at all. That's *why* it has no minZoom restriction
   // below (EOX_TRUE_COLOR_URL) while the other three genuinely need one —
   // it's not live per-tile compute, so there's no world-zoom cost to gate.
-  // Free for non-commercial use; requires attribution, shown in the UI
-  // note wherever this layer is toggled (see EOX_ATTRIBUTION).
-  true_color: { label: 'True Color',      icon: 'map',    opacity: 0.9,  desc: 'Sentinel-2 cloudless global mosaic (EOX), any zoom' },
+  // Original 2016-17 mosaic under CC BY 4.0 (commercial use allowed, attribution
+  // required; see EOX_ATTRIBUTION). The imagery is old: new construction is not shown.
+  true_color: { label: 'True Color',      icon: 'map',    opacity: 0.9,  desc: 'Sentinel-2 cloudless global mosaic (EOX, 2016-17), any zoom' },
   true_color_live: { label: 'True Color (Live)', icon: 'map', opacity: 0.9, desc: 'Recent cloud-free Sentinel-2 imagery, sharper and more current than the mosaic above' },
   high_res: { label: 'High-Res Close-Up', icon: 'map', opacity: 1, desc: 'Sub-meter imagery for building/street-level detail — zoom in close. Not spectral/multi-date like the Sentinel-2 layers above.' },
   worldview:  { label: 'Daily Worldview', icon: 'globe',  opacity: 0.9,  desc: "NASA GIBS daily satellite view (MODIS Terra), any zoom" },
@@ -109,8 +110,12 @@ const SATELLITE_LAYERS = {
 // Pre-rendered, pre-tiled global Sentinel-2 cloudless mosaic — free,
 // keyless, works at every zoom level with no per-tile compute (unlike the
 // other three GEE-backed layers). See SATELLITE_LAYERS.true_color comment.
-const EOX_TRUE_COLOR_URL = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg';
-const EOX_ATTRIBUTION = 'Sentinel-2 cloudless \u2013 s2maps.eu by EOX IT Services GmbH';
+// LICENCE: this is EOX's ORIGINAL (2016-17) mosaic, offered under CC BY 4.0, so commercial
+// use is allowed with attribution. EOX's later yearly mosaics (2018 onward) are
+// CC BY-NC-SA (non-commercial) and must not be used here; a test enforces that. The URL is
+// shared with the 3D view (lib/view3d/imagery.js) so both can never drift apart.
+const EOX_TRUE_COLOR_URL = EOX_2016_URL;
+const EOX_ATTRIBUTION = EOX_2016_ATTRIBUTION;
 
 // Esri World Imagery — free, keyless, pre-tiled, and CRITICALLY not
 // Sentinel-2-based like every other True Color option above: Sentinel-2's
@@ -2513,7 +2518,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
     if (key === 'true_color') {
       const meta = SATELLITE_LAYERS.true_color;
       const tl = L.tileLayer(EOX_TRUE_COLOR_URL, {
-        opacity: meta.opacity, zIndex: 4, maxZoom: 18,
+        opacity: meta.opacity, zIndex: 4, maxZoom: 18, maxNativeZoom: EOX_2016_MAX_ZOOM,
         attribution: EOX_ATTRIBUTION,
       }).addTo(mapRef.current);
       satelliteTileRefs.current.true_color = tl;
