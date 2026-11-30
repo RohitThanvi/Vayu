@@ -22,6 +22,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
   const [quality, setQuality] = useState(() => detectQuality({ deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency, mobile: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) }));
   const [ground, setGround] = useState(initialGround === 'satellite' ? 'satellite' : 'stylised');
   const [walking, setWalking] = useState(false), walkRef = useRef(false); walkRef.current = walking;
+  const [settings, setSettings] = useState(true);      // while walking the toolbar shrinks to the essentials; Settings brings the rest back
   const groundRef = useRef(ground); groundRef.current = ground;      // the engine loads asynchronously: a click before it is ready must still decide the starting mode
   const [hour, setHour] = useState(15), [count, setCount] = useState(0), [notes, setNotes] = useState([]), [problem, setProblem] = useState(null);
   const [imgInfo, setImgInfo] = useState(() => { const c = imageryConfig(import.meta.env); return { source: c.source, attribution: c.attribution }; });
@@ -159,7 +160,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
   useEffect(() => { if (api.current.applyQuality) { api.current.quality = quality; api.current.applyQuality(quality); api.current.refresh?.(); } }, [quality]);
   useEffect(() => { api.current.setHour?.(hour); }, [hour]);
   useEffect(() => { api.current.setGroundMode?.(ground); }, [ground]);
-  useEffect(() => { if (walking) api.current.walkStart?.(); else api.current.walkStop?.(); }, [walking]);
+  useEffect(() => { setSettings(!walking); if (walking) api.current.walkStart?.(); else api.current.walkStop?.(); }, [walking]);
   useEffect(() => { const k = (e) => { if (e.key === 'Escape') { if (walkRef.current) setWalking(false); else onClose(); } };      /* Esc leaves walk mode first, then closes the view */ window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   const btn = (on) => ({ padding: '4px 9px', fontSize: 12, fontFamily: S.mono, background: on ? 'rgba(126,184,212,0.2)' : 'transparent', border: `1px solid ${on ? S.accent : S.border}`, color: on ? S.accent : S.text, cursor: 'pointer' });
   const credit = useCallback(() => [BUILDINGS_ATTRIBUTION, TERRAIN_ATTRIBUTION, ground === 'satellite' ? imgInfo.attribution : null].filter(Boolean).join(' \u00B7 '), [imgInfo, ground]);      // the satellite image is only credited while it is shown
@@ -169,17 +170,20 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
       <div ref={host} data-testid="terrain3d-host" style={{ position: 'absolute', inset: 0 }} />
       <div style={{ position: 'absolute', top: 10, left: 10, right: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', background: S.bg, border: `1px solid ${S.border}`, padding: '6px 9px', color: S.text, fontSize: 12, fontFamily: S.mono }}>
         <b style={{ letterSpacing: 1.5 }}>3D VIEW</b>
+        {settings && <>
         <span style={{ color: S.dim }}>Quality</span>
         {Object.entries(QUALITY).map(([k, v]) => <button key={k} onClick={() => setQuality(k)} aria-pressed={quality === k} style={btn(quality === k)}>{v.label}</button>)}
         <span style={{ color: S.dim }}>Ground</span>
         {[['stylised', 'Stylised'], ['satellite', 'Satellite']].map(([k, l]) => <button key={k} onClick={() => setGround(k)} aria-pressed={ground === k} style={btn(ground === k)}>{l}</button>)}
         <label style={{ color: S.dim, display: 'flex', alignItems: 'center', gap: 6 }}>Sun (local solar hour)
           <input type="range" min="0" max="24" step="0.5" value={hour} onChange={(e) => setHour(Number(e.target.value))} aria-label="Time of day" />{hour}h</label>
+        </>}
         <button onClick={() => setWalking((w) => !w)} disabled={status !== 'ready'} aria-pressed={walking} style={{ ...btn(walking), opacity: status === 'ready' ? 1 : 0.5 }}>{walking ? 'Stop walking' : 'Walk'}</button>
+        {walking && <button onClick={() => setSettings((v) => !v)} aria-pressed={settings} style={btn(settings)}>Settings</button>}
         <button onClick={() => { api.current.walkStop?.(); setWalking(false); api.current.home?.(); }} style={btn(false)}>Reset view</button>
         <button onClick={onClose} aria-label="Close 3D view" style={{ ...btn(false), marginLeft: 'auto' }}>Close</button>
       </div>
-      {walking && <div data-testid="terrain3d-walk-hint" style={{ position: 'absolute', top: 96, left: '50%', transform: 'translateX(-50%)', background: S.bg, border: `1px solid ${S.border}`, padding: '5px 10px', color: S.text, fontSize: 12, fontFamily: S.mono, pointerEvents: 'none', textAlign: 'center' }}>Walking: W A S D or arrows to move &middot; drag to look &middot; Shift to run &middot; Esc to stop</div>}
+      {walking && <div data-testid="terrain3d-walk-hint" style={{ position: 'absolute', top: settings ? 96 : 54, left: '50%', transform: 'translateX(-50%)', maxWidth: 'calc(100% - 20px)', background: S.bg, border: `1px solid ${S.border}`, padding: '5px 10px', color: S.text, fontSize: 12, fontFamily: S.mono, pointerEvents: 'none', textAlign: 'center' }}>Walking: W A S D / arrows &middot; drag to look &middot; Shift to run &middot; Esc to stop</div>}
       {walking && (
         <div data-testid="terrain3d-walk-pad" style={{ position: 'absolute', right: 14, bottom: 90, display: 'grid', gridTemplateColumns: 'repeat(3, 44px)', gridAutoRows: 44, gap: 4, touchAction: 'none', userSelect: 'none' }}>
           {[[null], ['forward', '\u25B2'], [null], ['left', '\u25C0'], ['run', 'RUN'], ['right', '\u25B6'], [null], ['back', '\u25BC'], [null]].map(([axis, label], i) => axis
@@ -197,7 +201,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
         </div>
       )}
       <div style={{ position: 'absolute', left: 10, right: 10, bottom: 34, color: S.dim, fontSize: 11, lineHeight: 1.5, fontFamily: S.mono, pointerEvents: 'none', textShadow: '0 1px 2px #000' }}>
-        {count > 0 && <div data-testid="terrain3d-count">{count} buildings shown. {DEFAULT_HEIGHT_NOTE} Terrain is ~30 m resolution; relief shading is computed. Visualisation only.</div>}
+        {count > 0 && !walking && <div data-testid="terrain3d-count">{count} buildings shown. {DEFAULT_HEIGHT_NOTE} Terrain is ~30 m resolution; relief shading is computed. Visualisation only.</div>}
         {notes.map((n) => <div key={n}>{n}</div>)}
         {problem && <div data-testid="terrain3d-problem" style={{ color: '#e0b36a' }}>{problem}</div>}
         <div data-testid="terrain3d-credit">{credit()}</div>

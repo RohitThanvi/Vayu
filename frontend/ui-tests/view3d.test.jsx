@@ -440,6 +440,8 @@ export function register() {
       const walk = () => buttonWith(m.container, 'Walk') || buttonWith(m.container, 'Stop walking');
       eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null); await click(walk()); await flush(20);
       has(text(q(m.container, '[data-testid="terrain3d-walk-hint"]')), 'W A S D'); ok(q(m.container, '[data-testid="terrain3d-walk-pad"]'), 'touch pad shown'); eq(walk().getAttribute('aria-pressed'), 'true'); eq(walk().textContent, 'Stop walking');
+      ok(!buttonWith(m.container, 'Balanced'), 'quality/ground/sun are tucked away while walking'); ok(buttonWith(m.container, 'Settings'), 'Settings button'); has(text(q(m.container, '[data-testid="terrain3d-credit"]')), 'OpenFreeMap');
+      await click(buttonWith(m.container, 'Settings')); ok(buttonWith(m.container, 'Balanced'), 'Settings brings the controls back'); await click(buttonWith(m.container, 'Settings'));
       await key(window, 'Escape'); await flush(20); eq(closed.n, 0, 'first Escape only stops walking'); eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null); eq(walk().textContent, 'Walk');
       await click(walk()); await flush(20); await click(buttonWith(m.container, 'Reset view')); await flush(20); eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null, 'Reset view stops walking'); eq(closed.n, 0);
       await key(window, 'Escape'); eq(closed.n, 1, 'Escape closes when not walking');
