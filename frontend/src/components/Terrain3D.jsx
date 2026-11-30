@@ -7,6 +7,8 @@ import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingT
 import { createTileCache, fetchTileBytes } from '../lib/view3d/tilecache.js';
 import { createVectorTileStore } from '../lib/view3d/vectorTiles.js';
 import { CollisionIndex } from '../lib/view3d/walk.js';
+import { TREE_PALETTE, placeTrees } from '../lib/view3d/trees.js';
+import { prepareWorldTile } from '../lib/view3d/world.js';
 import { createWalkController } from '../lib/view3d/walkController.js';
 import { QUALITY, detectQuality, utcForSolarHour } from '../lib/view3d/quality.js';
 import { initialAltitudeForZoom, tileCorner } from '../lib/view3d/geo.js';
@@ -22,6 +24,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
   const [quality, setQuality] = useState(() => detectQuality({ deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency, mobile: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) }));
   const [ground, setGround] = useState(initialGround === 'satellite' ? 'satellite' : 'stylised');
   const [walking, setWalking] = useState(false), walkRef = useRef(false); walkRef.current = walking;
+  const [treeCount, setTreeCount] = useState(0);
   const [settings, setSettings] = useState(true);      // while walking the toolbar shrinks to the essentials; Settings brings the rest back
   const groundRef = useRef(ground); groundRef.current = ground;      // the engine loads asynchronously: a click before it is ready must still decide the starting mode
   const [hour, setHour] = useState(15), [count, setCount] = useState(0), [notes, setNotes] = useState([]), [problem, setProblem] = useState(null);
@@ -100,7 +103,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
         api.current.home = home; home();
 
         // ---- buildings: tiles near the view centre, nearest first, within the quality's budget ----
-        const tiles = new Map(), collide = new CollisionIndex(); let gen = 0, walkPos = null;
+        const tiles = new Map(), trees = new Map(), collide = new CollisionIndex(); let gen = 0, walkPos = null;
         const groundPoint = () => {
           if (walkPos) return { lat: walkPos.lat, lon: walkPos.lon };                  // walking: load buildings around the walker, not around where the camera points
           const c = viewer.canvas, p = viewer.camera.pickEllipsoid(new Cesium.Cartesian2(c.clientWidth / 2, c.clientHeight / 2)); if (!p) return null;
@@ -122,6 +125,20 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
                 attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(buildingColorHex(b))) },
               }));
             }
+            // Trees (procedural, see trees.js): placed inside mapped woods/orchards/parks, never on roads, water or buildings. One primitive of low-poly trunks + crowns per tile.
+            try {
+              const spots = placeTrees(prepareWorldTile(vt), { z: BUILDING_ZOOM, x: t.x, y: t.y, latDeg: nw.lat, maxTrees: QUALITY[api.current.quality || quality].maxTreesPerTile, avoid: (lo, la) => collide.blocked(lo, la, 2.5) });
+              if (spots.length && !cancelled && my === gen) {
+                const ti = [], ENU = Cesium.Transforms.eastNorthUpToFixedFrame, at = (lo, la, up) => Cesium.Matrix4.multiplyByTranslation(ENU(Cesium.Cartesian3.fromDegrees(lo, la, hAt(lo, la))), new Cesium.Cartesian3(0, 0, up), new Cesium.Matrix4());
+                for (const s of spots) {
+                  const trunk = s.h * 0.38, colour = Cesium.Color.fromCssColorString(TREE_PALETTE[s.shade]);
+                  ti.push(new Cesium.GeometryInstance({ geometry: new Cesium.CylinderGeometry({ length: trunk, topRadius: 0.18, bottomRadius: 0.28, slices: 6, vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }), modelMatrix: at(s.lon, s.lat, trunk / 2), attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString('#6b4f36')) } }));
+                  ti.push(new Cesium.GeometryInstance({ geometry: new Cesium.EllipsoidGeometry({ radii: new Cesium.Cartesian3(s.r, s.r, s.r * 1.15), stackPartitions: 5, slicePartitions: 7, vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT }), modelMatrix: at(s.lon, s.lat, trunk + s.r * 0.7), attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(colour) } }));
+                }
+                const tp = new Cesium.Primitive({ geometryInstances: ti, appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }), asynchronous: true, shadows: Cesium.ShadowMode.ENABLED });
+                scene.primitives.add(tp); trees.set(key, { primitive: tp, n: spots.length });
+              }
+            } catch (e) { console.warn('[Vayu 3D] trees skipped for a tile:', e); }
             if (!instances.length) return 0;
             const primitive = new Cesium.Primitive({ geometryInstances: instances, appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }), asynchronous: true, shadows: Cesium.ShadowMode.ENABLED });
             scene.primitives.add(primitive); tiles.set(key, { primitive, n: instances.length }); scene.requestRender(); return instances.length;
@@ -133,9 +150,10 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
           const gp = groundPoint(); if (!gp) return;
           const want = buildingTilesAround(gp.lat, gp.lon, q.buildingRadiusM), keep = new Set(want.map((t) => `${t.x}/${t.y}`));
           for (const [k, v] of tiles) if (!keep.has(k) && v.primitive) { scene.primitives.remove(v.primitive); tiles.delete(k); collide.remove(k); }
+          for (const [k, v] of trees) if (!keep.has(k)) { scene.primitives.remove(v.primitive); trees.delete(k); }
           let total = [...tiles.values()].reduce((s, v) => s + v.n, 0);
           for (const t of want) { if (cancelled || my !== gen || total >= q.maxBuildings) break; total += await buildTile(t, my); }
-          if (!cancelled) setCount([...tiles.values()].reduce((s, v) => s + v.n, 0));
+          if (!cancelled) { setCount([...tiles.values()].reduce((s, v) => s + v.n, 0)); setTreeCount([...trees.values()].reduce((s, v) => s + v.n, 0)); }
         };
         api.current.refresh = refresh; let deb = null;
         // ---- first-person walking (walk.js / walkController.js): the player is stopped by the building footprints loaded around them ----
@@ -200,8 +218,8 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
           </div>
         </div>
       )}
-      <div style={{ position: 'absolute', left: 10, right: 10, bottom: 34, color: S.dim, fontSize: 11, lineHeight: 1.5, fontFamily: S.mono, pointerEvents: 'none', textShadow: '0 1px 2px #000' }}>
-        {count > 0 && !walking && <div data-testid="terrain3d-count">{count} buildings shown. {DEFAULT_HEIGHT_NOTE} Terrain is ~30 m resolution; relief shading is computed. Visualisation only.</div>}
+      <div style={{ position: 'absolute', left: 10, right: 10, bottom: 34, color: '#b9c6cf', fontSize: 11, lineHeight: 1.5, fontFamily: S.mono, pointerEvents: 'none', textShadow: '0 1px 2px #000', background: 'rgba(5,8,10,0.68)', padding: '4px 8px' }}>      {/* backing panel: the attributions must stay readable over bright ground */}
+        {count > 0 && !walking && <div data-testid="terrain3d-count">{count} buildings shown. {DEFAULT_HEIGHT_NOTE} Terrain is ~30 m resolution; relief shading is computed.{treeCount > 0 && ` ${treeCount} trees are placed automatically inside mapped woods, orchards and parks; they are not surveyed individual trees.`} Visualisation only.</div>}
         {notes.map((n) => <div key={n}>{n}</div>)}
         {problem && <div data-testid="terrain3d-problem" style={{ color: '#e0b36a' }}>{problem}</div>}
         <div data-testid="terrain3d-credit">{credit()}</div>

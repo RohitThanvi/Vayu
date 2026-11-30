@@ -54,7 +54,7 @@ export function prepareWorldTile(tile) {
   const layers = tile.layers || {}, ext = (l) => (l && l.extent) || 4096;
   const out = { extent: ext(layers.transportation || layers.water || layers.landcover || layers.landuse || layers.park), land: [], water: [], waterways: [], roads: [], rails: [] };
   const each = (name, fn) => { const l = layers[name]; if (!l) return; for (let i = 0; i < l.length; i++) { const f = l.feature(i); fn(f, f.properties || {}, l.extent || 4096); } };
-  each('landcover', (f, p, e) => { if (f.type !== 3) return; const g = decode(f, e); if (g) out.land.push({ kind: 'landcover', cls: p.class, ...g }); });
+  each('landcover', (f, p, e) => { if (f.type !== 3) return; const g = decode(f, e); if (g) out.land.push({ kind: 'landcover', cls: p.class, sub: p.subclass, ...g }); });
   each('landuse', (f, p, e) => { if (f.type !== 3 || !LANDUSE_COLOURS[p.class]) return; const g = decode(f, e); if (g) out.land.push({ kind: 'landuse', cls: p.class, ...g }); });
   each('park', (f, p, e) => { if (f.type !== 3) return; const g = decode(f, e); if (g) out.land.push({ kind: 'park', cls: p.class, ...g }); });
   each('water', (f, p, e) => { if (f.type !== 3) return; const g = decode(f, e); if (g) out.water.push({ cls: p.class, ...g }); });

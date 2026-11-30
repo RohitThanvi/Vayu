@@ -165,7 +165,7 @@ export function register() {
   });
   test('3D quality: phones and weak devices start Low; the flag is on only for exactly "1"; the sun hour maps to a UTC instant', () => {
     eq(detectQuality({ mobile: true, deviceMemory: 16, hardwareConcurrency: 16 }), 'low'); eq(detectQuality({ deviceMemory: 4, hardwareConcurrency: 16 }), 'low'); eq(detectQuality({ deviceMemory: 8, hardwareConcurrency: 8 }), 'high'); eq(detectQuality({}), 'balanced');
-    ok(QUALITY.low.buildingRadiusM < QUALITY.balanced.buildingRadiusM && QUALITY.balanced.maxBuildings < QUALITY.high.maxBuildings && QUALITY.low.elevationCache < QUALITY.high.elevationCache);
+    ok(QUALITY.low.buildingRadiusM < QUALITY.balanced.buildingRadiusM && QUALITY.balanced.maxBuildings < QUALITY.high.maxBuildings && QUALITY.low.elevationCache < QUALITY.high.elevationCache && QUALITY.low.maxTreesPerTile < QUALITY.balanced.maxTreesPerTile && QUALITY.balanced.maxTreesPerTile < QUALITY.high.maxTreesPerTile);
     eq([view3dEnabled({}), view3dEnabled({ VITE_ENABLE_3D_VIEW: '0' }), view3dEnabled({ VITE_ENABLE_3D_VIEW: 'true' }), view3dEnabled({ VITE_ENABLE_3D_VIEW: '1' })], [false, false, false, true]);
     eq(utcForSolarHour(12, 0, new Date('2026-11-21T09:00:00Z')).toISOString(), '2026-11-21T12:00:00.000Z'); eq(utcForSolarHour(12, 75, new Date('2026-11-21T09:00:00Z')).toISOString(), '2026-11-21T07:00:00.000Z');
   });

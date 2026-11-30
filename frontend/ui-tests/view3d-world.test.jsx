@@ -7,6 +7,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader as Pbf } from 'pbf';
 import { DRAPE_MIN_LEVEL, GROUND_BASE, LAND_COLOURS, PARK_COLOUR, ROADS, WATER_COLOUR, drawWorldTile, prepareWorldTile, roadStyle, sourceTileFor, tileTransform } from '../src/lib/view3d/world.js';
 import { createWorldDrapeProvider } from '../src/lib/view3d/terrain.js';
+import { TREE_PALETTE, TREE_SPACING_M, placeTrees, treeAreaKind } from '../src/lib/view3d/trees.js';
 import { createWalkController } from '../src/lib/view3d/walkController.js';
 import { BODY_RADIUS_M, CollisionIndex, EYE_HEIGHT_M, MAX_PITCH_RAD, RUN_SPEED_MS, WALK_SPEED_MS, lookStep, metersToDegrees, moveWithCollision, smoothHeight, stepVector } from '../src/lib/view3d/walk.js';
 import { fakeCacheStorage, line, mkVectorTile, poly, rect } from './vtfix.js';
@@ -227,5 +228,37 @@ export function register() {
   test('walk controller: with no globe mesh under you it uses the loaded elevation data, and with neither it keeps the camera height instead of dropping to zero', () => {
     const a = rig({ ground: null, heightAt: () => 250 }); a.c.start({ lon: LON, lat: LAT }); near(a.last().destination.h, 251.7, 1e-9) || ok(false, 'fallback to elevation data');
     const b = rig({ ground: null }); b.c.start({ lon: LON, lat: LAT }); eq(b.last().destination.h, 900, 'keeps the current height'); b.tick(1, 10); eq(b.last().destination.h, 900);
+  });
+
+  // ------------------------------------------------------------------ procedural trees
+  const treeTile = (layers) => prepareWorldTile(new VectorTile(new Pbf(mkVectorTile(layers, BUILDING_ZOOM, T.x, T.y))));
+  const P = { z: BUILDING_ZOOM, x: T.x, y: T.y, latDeg: 26.9 };
+  const woodAt = (u, v, du, dv, props = { class: 'wood', subclass: 'forest' }) => poly(box(u, v, du, dv), props, 1);
+  const mFromTile = (tr) => ({ e: (tr.lon - NW.lon) / SPAN.lon * 2180, n: (NW.lat - tr.lat) / SPAN.lat * 2180 });            // rough metres from the tile's NW corner (tile is ~2.18 km wide at this latitude)
+  test('trees: only wooded land, orchards and parks get trees (not plain grass, fields or residential); tree kinds follow the OpenMapTiles fields', () => {
+    eq(treeAreaKind({ kind: 'landcover', cls: 'wood' }), 'wood'); eq(treeAreaKind({ kind: 'landcover', cls: 'farmland', sub: 'orchard' }), 'orchard'); eq(treeAreaKind({ kind: 'landcover', cls: 'farmland', sub: 'farmland' }), null);
+    eq(treeAreaKind({ kind: 'landcover', cls: 'grass', sub: 'garden' }), 'park'); eq(treeAreaKind({ kind: 'landcover', cls: 'grass', sub: 'meadow' }), null); eq(treeAreaKind({ kind: 'park', cls: 'national_park' }), 'park'); eq(treeAreaKind({ kind: 'landuse', cls: 'residential' }), null); eq(treeAreaKind({ kind: 'landcover', cls: 'sand' }), null);
+    eq(placeTrees(treeTile({ landcover: [woodAt(0.2, 0.2, 0.1, 0.1, { class: 'grass', subclass: 'meadow' })], landuse: [poly(box(0.5, 0.5, 0.1, 0.1), { class: 'residential' }, 2)] }), P), [], 'no tree land, no trees'); eq(placeTrees(null, P), []);
+  });
+  test('trees: a wood gets trees at about its spacing, all inside it, deterministic, with sensible sizes; orchards are denser than woods and parks sparser', () => {
+    const wood = treeTile({ landcover: [woodAt(0.4, 0.4, 0.03, 0.03)] }), a = placeTrees(wood, P), b = placeTrees(wood, P);      // ~65 m square
+    const side = 0.03 * 2180, expect = (side / TREE_SPACING_M.wood) ** 2; ok(a.length > expect * 0.5 && a.length < expect * 1.6, `${a.length} trees for ~${Math.round(expect)} expected`); eq(a, b, 'deterministic');
+    ok(a.every((t) => { const m = mFromTile(t); return m.e > 0.4 * 2180 - 3 && m.e < 0.43 * 2180 + 3 && m.n > 0.4 * 2180 - 3 && m.n < 0.43 * 2180 + 3; }), 'all inside the wood');
+    ok(a.every((t) => t.h >= 5 && t.h <= 12 && t.r > 1.5 && t.r < 4.5 && t.shade >= 0 && t.shade < TREE_PALETTE.length), 'sizes and shades in range'); ok(new Set(a.map((t) => t.shade)).size > 1, 'colour varies');
+    const count = (props, d = 0.03) => placeTrees(treeTile({ landcover: [woodAt(0.4, 0.4, d, d, props)] }), P).length;
+    ok(count({ class: 'farmland', subclass: 'orchard' }) > count({ class: 'wood', subclass: 'forest' }), 'orchard is denser than wood'); ok(count({ class: 'grass', subclass: 'park' }) < count({ class: 'wood', subclass: 'forest' }) / 2, 'park is sparser than wood');
+  });
+  test('trees: never on a road (with its pavement), in water or on a building, and courtyards/holes stay clear', () => {
+    const road = line([f(0.4, 0.415), f(0.43, 0.415)], { class: 'primary' }, 2), river = poly(box(0.4, 0.4, 0.012, 0.012), { class: 'lake' }, 3);
+    const hole = poly(box(0.4, 0.4, 0.03, 0.03), { class: 'wood', subclass: 'forest' }, 1); hole.geometry.coordinates.push(box(0.41, 0.42, 0.01, 0.008));
+    const trees = placeTrees(treeTile({ landcover: [hole], transportation: [road], water: [river] }), P), mpu = 2180;
+    ok(trees.length > 5, `${trees.length} trees`); const roadN = 0.415 * mpu; ok(trees.every((t) => Math.abs(mFromTile(t).n - roadN) > 5 + 2.2 - 1.5 || mFromTile(t).e < 0.4 * mpu - 3), 'nothing within the road + pavement + margin (primary is 10 m wide)');
+    ok(trees.every((t) => { const m = mFromTile(t); return !(m.e > 0.4 * mpu && m.e < 0.412 * mpu && m.n > 0.4 * mpu && m.n < 0.412 * mpu); }), 'nothing in the water'); ok(trees.every((t) => { const m = mFromTile(t); return !(m.e > 0.41 * mpu + 1 && m.e < 0.42 * mpu - 1 && m.n > 0.42 * mpu + 1 && m.n < 0.428 * mpu - 1); }), 'nothing in the hole');
+    const blocked = placeTrees(treeTile({ landcover: [hole] }), { ...P, avoid: () => true }); eq(blocked, [], 'the avoid callback (buildings) vetoes every tree'); const some = placeTrees(treeTile({ landcover: [hole] }), { ...P, avoid: (lo) => lo < NW.lon + 0.415 * SPAN.lon }); ok(some.length > 0 && some.every((t) => t.lon >= NW.lon + 0.415 * SPAN.lon), 'partial veto');
+  });
+  test('trees: over the cap they are thinned evenly across the whole area, never truncated to one corner; the cap and zero are honoured', () => {
+    const big = treeTile({ landcover: [woodAt(0.1, 0.1, 0.8, 0.8)] }), t = placeTrees(big, { ...P, maxTrees: 300 }); ok(t.length <= 300 && t.length > 150, `${t.length} trees under a 300 cap`);
+    const es = t.map((x) => mFromTile(x).e), ns = t.map((x) => mFromTile(x).n), spread = (v) => Math.max(...v) - Math.min(...v); ok(spread(es) > 0.65 * 0.8 * 2180 && spread(ns) > 0.65 * 0.8 * 2180, `covers the area: ${Math.round(spread(es))} x ${Math.round(spread(ns))} m of ${Math.round(0.8 * 2180)}`);
+    const half = (v, lo, hi) => v.filter((x) => x > lo && x < hi).length; ok(half(es, 0.1 * 2180, 0.5 * 2180) > t.length * 0.3 && half(es, 0.5 * 2180, 0.9 * 2180) > t.length * 0.3, 'left and right halves both populated'); eq(placeTrees(big, { ...P, maxTrees: 0 }), []);
   });
 }
