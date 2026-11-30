@@ -7,6 +7,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader as Pbf } from 'pbf';
 import { DRAPE_MIN_LEVEL, GROUND_BASE, LAND_COLOURS, PARK_COLOUR, ROADS, WATER_COLOUR, drawWorldTile, prepareWorldTile, roadStyle, sourceTileFor, tileTransform } from '../src/lib/view3d/world.js';
 import { createWorldDrapeProvider } from '../src/lib/view3d/terrain.js';
+import { BODY_RADIUS_M, CollisionIndex, EYE_HEIGHT_M, MAX_PITCH_RAD, RUN_SPEED_MS, WALK_SPEED_MS, lookStep, metersToDegrees, moveWithCollision, smoothHeight, stepVector } from '../src/lib/view3d/walk.js';
 import { fakeCacheStorage, line, mkVectorTile, poly, rect } from './vtfix.js';
 
 const bytesOf = (...n) => new Uint8Array(n).buffer;
@@ -138,5 +139,48 @@ export function register() {
     ok(!('minimumLevel' in made), 'minimumLevel stays unset (it makes Cesium load thousands of tiles)'); eq(made.maximumLevel, 18);
     const a = await p.requestImage(0, 0, 0), b = await p.requestImage(5, 3, DRAPE_MIN_LEVEL - 1); ok(a === b, 'one shared transparent canvas'); eq(asked.length, 0);
     await p.requestImage(4 * T.x + 1, 4 * T.y + 2, 16); eq(asked, [[14, T.x, T.y]]); await p.requestImage(999 * 4, 8, 16); eq(res.map((r) => r.ok), [true, false]); has(res[1].message, 'HTTP 500');
+  });
+
+  // ------------------------------------------------------------------ walk mode logic
+  const LAT = 26.912, LON = 75.787;
+  const at = (eM, nM) => { const d = metersToDegrees(eM, nM, LAT); return [LON + d.dLon, LAT + d.dLat]; };                 // local metres -> lon/lat
+  const bld = (e0, n0, e1, n1, extra = {}) => ({ id: 1, rings: [[at(e0, n0), at(e1, n0), at(e1, n1), at(e0, n1), at(e0, n0)]], height: 10, minHeight: 0, ...extra });
+  const dist = (v) => Math.hypot(v.dEast, v.dNorth), near = (a, b, tol = 1e-9) => Math.abs(a - b) < tol;
+  test('walk: movement follows the heading (0 = north, clockwise), strafes, and diagonals are not faster', () => {
+    const f = stepVector(0, { forward: true }, 0.1); ok(near(f.dEast, 0) && near(f.dNorth, WALK_SPEED_MS * 0.1), 'north at heading 0');
+    const e = stepVector(Math.PI / 2, { forward: true }, 0.1); ok(near(e.dEast, WALK_SPEED_MS * 0.1) && near(e.dNorth, 0), 'east at heading 90 deg');
+    const b = stepVector(0, { back: true }, 0.1); ok(near(b.dNorth, -WALK_SPEED_MS * 0.1), 'backwards');
+    const r = stepVector(0, { right: true }, 0.1); ok(near(r.dEast, WALK_SPEED_MS * 0.1) && near(r.dNorth, 0), 'strafe right at heading 0 is east');
+    const r2 = stepVector(Math.PI / 2, { right: true }, 0.1); ok(near(r2.dNorth, -WALK_SPEED_MS * 0.1), 'strafe right while facing east is south');
+    ok(near(dist(stepVector(0.7, { forward: true, right: true }, 0.1)), WALK_SPEED_MS * 0.1), 'diagonal speed equals straight speed');
+    ok(near(dist(stepVector(0, { forward: true, run: true }, 0.1)), RUN_SPEED_MS * 0.1), 'running'); eq(dist(stepVector(0, { forward: true, back: true }, 0.1)), 0, 'opposite keys cancel');
+    eq(dist(stepVector(0, {}, 0.1)), 0); eq(dist(stepVector(0, { forward: true }, 0)), 0); ok(near(dist(stepVector(0, { forward: true }, 5)), WALK_SPEED_MS * 0.1), 'a stalled frame (dt 5 s) is capped, so you cannot jump through a wall');
+    ok(near(dist(stepVector(0, { forward: 0.5 }, 0.1)), WALK_SPEED_MS * 0.05), 'analog touch input scales the speed');
+  });
+  test('walk: looking wraps the heading, clamps the pitch, and dragging down looks down', () => {
+    const a = lookStep({ heading: 0.1, pitch: 0 }, -100, 0); ok(a.heading > 5.5 && a.heading < Math.PI * 2, `wrapped: ${a.heading}`);
+    const b = lookStep({ heading: 0, pitch: 0 }, 0, 100000); eq(b.pitch, -MAX_PITCH_RAD); const c = lookStep({ heading: 0, pitch: 0 }, 0, -100000); eq(c.pitch, MAX_PITCH_RAD); ok(lookStep({ heading: 0, pitch: 0 }, 0, 50).pitch < 0, 'drag down = look down');
+    ok(lookStep({ heading: 0, pitch: 0 }, 100, 0).heading > 0, 'drag right = turn right');
+  });
+  test('walk: eye height eases toward the ground, follows big jumps faster, and ignores missing data', () => {
+    const s = smoothHeight(100, 101, 0.016); ok(s > 100 && s < 101, `eased ${s}`); ok(smoothHeight(100, 110, 0.016) - 100 > (smoothHeight(100, 101, 0.016) - 100) * 10 * 0.9, 'a big jump is followed faster');
+    ok(near(smoothHeight(100, 105, 5), 105, 1e-6), 'converges'); eq(smoothHeight(NaN, 7, 0.016), 7); eq(smoothHeight(5, NaN, 0.016), 5); eq(smoothHeight(5, 5, 0.016), 5); eq(EYE_HEIGHT_M, 1.7);
+  });
+  test('walk collision: a building blocks you, holes (courtyards) and overhead parts do not, and unloading a tile frees it', () => {
+    const idx = new CollisionIndex(), withHole = bld(20, 0, 40, 20); withHole.rings.push([at(25, 5), at(25, 15), at(35, 15), at(35, 5), at(25, 5)]);
+    idx.add('t1', [bld(0, 0, 10, 10), withHole, bld(50, 0, 60, 10, { minHeight: 4 })]);
+    eq(idx.size, 2, 'the elevated part (bridge/overhang) is not an obstacle'); ok(idx.contains(...at(5, 5))); ok(!idx.contains(...at(-5, 5))); ok(!idx.contains(...at(30, 10)), 'courtyard is open'); ok(idx.contains(...at(22, 10)), 'but the ring around it is solid');
+    ok(!idx.contains(...at(55, 5)), 'you can walk under an elevated part'); ok(idx.blocked(...at(-0.3, 5)), 'touching: within body radius'); ok(!idx.blocked(...at(-2, 5)));
+    idx.remove('t1'); ok(!idx.contains(...at(5, 5))); eq(idx.size, 0); idx.remove('nope');
+  });
+  test('walk collision: you stop at a wall, slide along it, cannot cut a corner, and are never trapped inside a building that loaded around you', () => {
+    const idx = new CollisionIndex(); idx.add('t', [bld(0, 0, 10, 10)]);
+    const p0 = { lon: at(-3, 5)[0], lat: at(-3, 5)[1] };
+    let p = p0; for (let i = 0; i < 60; i++) p = moveWithCollision(idx, p, 0.3, 0);                      // walk east into the west wall
+    ok(!idx.contains(p.lon, p.lat) && p.lon > p0.lon, 'moved, but stopped outside'); ok(!idx.blocked(p.lon, p.lat), 'never overlapping');
+    const slide = moveWithCollision(idx, p, 0.3, 0.3); ok(slide.lat > p.lat && near(slide.lon, p.lon, 1e-12), 'diagonal into a wall slides north');
+    let q = p; for (let i = 0; i < 80; i++) q = moveWithCollision(idx, q, 0.3, 0.3); ok(!idx.blocked(q.lon, q.lat), 'sliding all the way past the corner stays outside');
+    const inside = { lon: at(5, 5)[0], lat: at(5, 5)[1] }, out = moveWithCollision(idx, inside, 0, 2); ok(out.lat > inside.lat, 'inside a building you can still walk out');
+    const free = moveWithCollision(null, p0, 1, 1); ok(free.lon > p0.lon && free.lat > p0.lat, 'no index = free movement'); eq(BODY_RADIUS_M, 0.45);
   });
 }
