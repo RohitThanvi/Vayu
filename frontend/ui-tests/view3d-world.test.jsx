@@ -7,6 +7,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader as Pbf } from 'pbf';
 import { DRAPE_MIN_LEVEL, GROUND_BASE, LAND_COLOURS, PARK_COLOUR, ROADS, WATER_COLOUR, drawWorldTile, prepareWorldTile, roadStyle, sourceTileFor, tileTransform } from '../src/lib/view3d/world.js';
 import { createWorldDrapeProvider } from '../src/lib/view3d/terrain.js';
+import { createWalkController } from '../src/lib/view3d/walkController.js';
 import { BODY_RADIUS_M, CollisionIndex, EYE_HEIGHT_M, MAX_PITCH_RAD, RUN_SPEED_MS, WALK_SPEED_MS, lookStep, metersToDegrees, moveWithCollision, smoothHeight, stepVector } from '../src/lib/view3d/walk.js';
 import { fakeCacheStorage, line, mkVectorTile, poly, rect } from './vtfix.js';
 
@@ -182,5 +183,49 @@ export function register() {
     let q = p; for (let i = 0; i < 80; i++) q = moveWithCollision(idx, q, 0.3, 0.3); ok(!idx.blocked(q.lon, q.lat), 'sliding all the way past the corner stays outside');
     const inside = { lon: at(5, 5)[0], lat: at(5, 5)[1] }, out = moveWithCollision(idx, inside, 0, 2); ok(out.lat > inside.lat, 'inside a building you can still walk out');
     const free = moveWithCollision(null, p0, 1, 1); ok(free.lon > p0.lon && free.lat > p0.lat, 'no index = free movement'); eq(BODY_RADIUS_M, 0.45);
+  });
+
+  // ------------------------------------------------------------------ walk controller (input -> camera), driven with a stand-in viewer and clock
+  function rig({ ground = 400, collision = null, heightAt = () => null } = {}) {
+    const calls = { views: [], preListeners: 0, removed: 0, rendered: 0 }; let clock = 0, preFn = null; const env = { ground };
+    const emitter = () => { const m = new Map(); return { addEventListener: (k, f) => m.set(k, [...(m.get(k) || []), f]), removeEventListener: (k, f) => m.set(k, (m.get(k) || []).filter((x) => x !== f)), dispatchEvent: (e) => { (m.get(e.type) || []).forEach((f) => f(e)); }, count: () => [...m.values()].reduce((s, a) => s + a.length, 0) }; };
+    const win = emitter(), canvas = Object.assign(emitter(), { setPointerCapture() {} });
+    const viewer = { canvas, camera: { positionCartographic: { height: 900 }, setView: (v) => calls.views.push(v) },
+      scene: { screenSpaceCameraController: { enableInputs: true }, requestRenderMode: true, requestRender: () => { calls.rendered += 1; }, globe: { getHeight: () => env.ground },
+        preRender: { addEventListener: (fn) => { preFn = fn; calls.preListeners += 1; return () => { preFn = null; calls.removed += 1; }; } } } };
+    const Cesium = { Cartographic: { fromDegrees: (lon, lat) => ({ lon, lat }) }, Cartesian3: { fromDegrees: (lon, lat, h) => ({ lon, lat, h }) } };
+    const moves = []; const c = createWalkController({ Cesium, viewer, collision, heightAt, onMove: (p) => moves.push(p), now: () => clock, win });
+    const tick = (sec, steps = 1) => { for (let i = 0; i < steps; i++) { clock += (sec / steps) * 1000; if (preFn) preFn(); } };
+    const ev = (type, props = {}) => ({ type, defaultPrevented: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() { this.defaultPrevented = true; }, ...props });
+    const key = (type, code, target) => { const e = ev(type, { code, target }); win.dispatchEvent(e); return e; };
+    return { c, viewer, calls, env, win, canvas, tick, key, ev, moves, last: () => calls.views[calls.views.length - 1] };
+  }
+  const metresMoved = (a, b) => Math.hypot((b.lon - a.lon) * 111320 * Math.cos(LAT * Math.PI / 180), (b.lat - a.lat) * 111320);
+  test('walk controller: start puts the camera at eye height and takes over the controls; stop gives them back, lifts the camera and removes every listener', () => {
+    const r = rig({ ground: 400 }); r.c.start({ lon: LON, lat: LAT, heading: 1 }); ok(r.c.active);
+    eq([r.viewer.scene.screenSpaceCameraController.enableInputs, r.viewer.scene.requestRenderMode], [false, false], 'orbit controls off, rendering every frame');
+    near(r.last().destination.h, 401.7, 1e-9) || ok(false, `eye height ${r.last().destination.h}`); eq(r.last().orientation.heading, 1);
+    ok(r.win.count() === 3 && r.canvas.count() === 4, `listeners attached: ${r.win.count()} + ${r.canvas.count()}`); r.c.stop(); eq([r.win.count(), r.canvas.count()], [0, 0], 'every key and pointer listener removed'); ok(!r.c.active); eq([r.viewer.scene.screenSpaceCameraController.enableInputs, r.viewer.scene.requestRenderMode], [true, true], 'restored'); eq(r.calls.removed, 1, 'frame listener removed');
+    near(r.last().destination.h, 520, 1e-9) || ok(false, 'hover 120 m above the ground'); const n = r.calls.views.length; r.key('keydown', 'KeyW'); r.tick(1, 10); eq(r.calls.views.length, n, 'keys do nothing after stop'); r.c.stop(); r.c.start({ lon: LON, lat: LAT }); eq(r.calls.preListeners, 2, 'can start again');
+  });
+  test('walk controller: W walks forward at walking pace, Shift runs, releasing stops, and a blur (focus loss) releases every key', () => {
+    const r = rig(); r.c.start({ lon: LON, lat: LAT, heading: 0 }); const p0 = r.c.pose();
+    r.key('keydown', 'KeyW'); r.tick(1, 20); const p1 = r.c.pose(); ok(Math.abs(metresMoved(p0, p1) - WALK_SPEED_MS) < 0.05, `walked ${metresMoved(p0, p1)} m in 1 s`); ok(p1.lat > p0.lat, 'north');
+    r.key('keydown', 'ShiftLeft'); r.tick(1, 20); const p2 = r.c.pose(); ok(Math.abs(metresMoved(p1, p2) - RUN_SPEED_MS) < 0.1, `ran ${metresMoved(p1, p2)} m`);
+    r.key('keyup', 'ShiftLeft'); r.key('keyup', 'KeyW'); r.tick(1, 20); eq(metresMoved(p2, r.c.pose()) < 0.001, true, 'stopped');
+    r.key('keydown', 'ArrowUp'); r.tick(0.1, 2); r.win.dispatchEvent(r.ev('blur')); const p3 = r.c.pose(); r.tick(1, 20); ok(metresMoved(p3, r.c.pose()) < 0.001, 'blur released the key'); eq(r.moves.length > 0, true);
+    const e = r.key('keydown', 'KeyW'); eq(e.defaultPrevented, true, 'movement keys do not scroll the page'); const typing = r.key('keydown', 'KeyD', { tagName: 'INPUT' }); eq(typing.defaultPrevented, false, 'typing in the time slider is left alone');
+  });
+  test('walk controller: buildings stop you, dragging looks around, the on-screen pad walks, and the eye follows the ground', () => {
+    const idx = new CollisionIndex(); idx.add('t', [bld(-5, 8, 5, 12)]);
+    const r = rig({ collision: idx }); r.c.start({ lon: LON, lat: LAT, heading: 0 }); r.key('keydown', 'KeyW'); r.tick(8, 160); const p = r.c.pose(); ok(!idx.blocked(p.lon, p.lat), 'not inside'); ok(metresMoved({ lon: LON, lat: LAT }, p) < 8.2 && metresMoved({ lon: LON, lat: LAT }, p) > 7, 'stopped at the wall 8 m ahead (minus body radius)');
+    r.canvas.dispatchEvent(r.ev('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 })); r.canvas.dispatchEvent(r.ev('pointermove', { pointerId: 2, clientX: 300, clientY: 100 })); eq(r.c.pose().heading, 0, 'another pointer is ignored');
+    r.canvas.dispatchEvent(r.ev('pointermove', { pointerId: 1, clientX: 200, clientY: 120 })); ok(r.c.pose().heading > 0.3 && r.c.pose().pitch < -0.1, 'drag right + down: turn right, look down'); r.canvas.dispatchEvent(r.ev('pointerup', { pointerId: 1 })); r.canvas.dispatchEvent(r.ev('pointermove', { pointerId: 1, clientX: 900, clientY: 120 })); ok(r.c.pose().heading < 1, 'no look after release');
+    const q = rig(); q.c.start({ lon: LON, lat: LAT, heading: 0 }); q.c.setAxis('right', 1); q.tick(1, 20); ok(q.c.pose().lon > LON, 'touch pad strafes right (east)'); q.c.setAxis('right', 0); const e0 = q.c.pose();
+    q.env.ground = 410; q.tick(2, 40); ok(Math.abs(q.last().destination.h - 411.7) < 0.05, `eye follows the ground: ${q.last().destination.h}`); ok(metresMoved(e0, q.c.pose()) < 0.001);
+  });
+  test('walk controller: with no globe mesh under you it uses the loaded elevation data, and with neither it keeps the camera height instead of dropping to zero', () => {
+    const a = rig({ ground: null, heightAt: () => 250 }); a.c.start({ lon: LON, lat: LAT }); near(a.last().destination.h, 251.7, 1e-9) || ok(false, 'fallback to elevation data');
+    const b = rig({ ground: null }); b.c.start({ lon: LON, lat: LAT }); eq(b.last().destination.h, 900, 'keeps the current height'); b.tick(1, 10); eq(b.last().destination.h, 900);
   });
 }

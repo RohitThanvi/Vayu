@@ -433,4 +433,17 @@ export function register() {
     } finally { await m.unmount(); }
     delete window.Cesium;
   });
+
+  test('3D view walking: the Walk button toggles walk mode with a hint and pad; Esc leaves walking first and only then closes; Reset view and closing also stop it', async () => {
+    const log = {}; const { m, closed } = await open(log, { watchdogMs: 60000 });
+    try {
+      const walk = () => buttonWith(m.container, 'Walk') || buttonWith(m.container, 'Stop walking');
+      eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null); await click(walk()); await flush(20);
+      has(text(q(m.container, '[data-testid="terrain3d-walk-hint"]')), 'W A S D'); ok(q(m.container, '[data-testid="terrain3d-walk-pad"]'), 'touch pad shown'); eq(walk().getAttribute('aria-pressed'), 'true'); eq(walk().textContent, 'Stop walking');
+      await key(window, 'Escape'); await flush(20); eq(closed.n, 0, 'first Escape only stops walking'); eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null); eq(walk().textContent, 'Walk');
+      await click(walk()); await flush(20); await click(buttonWith(m.container, 'Reset view')); await flush(20); eq(q(m.container, '[data-testid="terrain3d-walk-hint"]'), null, 'Reset view stops walking'); eq(closed.n, 0);
+      await key(window, 'Escape'); eq(closed.n, 1, 'Escape closes when not walking');
+    } finally { await m.unmount(); }
+    delete window.Cesium;
+  });
 }

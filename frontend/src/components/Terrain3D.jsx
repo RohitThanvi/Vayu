@@ -6,6 +6,8 @@ import { imageryConfig } from '../lib/view3d/imagery.js';
 import { BUILDINGS_ATTRIBUTION, DEFAULT_HEIGHT_NOTE, buildingColorHex, buildingTilesAround, footprintBase, parseBuildings, BUILDING_ZOOM } from '../lib/view3d/buildings.js';
 import { createTileCache, fetchTileBytes } from '../lib/view3d/tilecache.js';
 import { createVectorTileStore } from '../lib/view3d/vectorTiles.js';
+import { CollisionIndex } from '../lib/view3d/walk.js';
+import { createWalkController } from '../lib/view3d/walkController.js';
 import { QUALITY, detectQuality, utcForSolarHour } from '../lib/view3d/quality.js';
 import { initialAltitudeForZoom, tileCorner } from '../lib/view3d/geo.js';
 import { createTileStats, errMessage, problemText } from '../lib/view3d/diagnostics.js';
@@ -19,6 +21,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
   const host = useRef(null), api = useRef({}), [status, setStatus] = useState('loading'), [error, setError] = useState(null);
   const [quality, setQuality] = useState(() => detectQuality({ deviceMemory: navigator.deviceMemory, hardwareConcurrency: navigator.hardwareConcurrency, mobile: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) }));
   const [ground, setGround] = useState(initialGround === 'satellite' ? 'satellite' : 'stylised');
+  const [walking, setWalking] = useState(false), walkRef = useRef(false); walkRef.current = walking;
   const groundRef = useRef(ground); groundRef.current = ground;      // the engine loads asynchronously: a click before it is ready must still decide the starting mode
   const [hour, setHour] = useState(15), [count, setCount] = useState(0), [notes, setNotes] = useState([]), [problem, setProblem] = useState(null);
   const [imgInfo, setImgInfo] = useState(() => { const c = imageryConfig(import.meta.env); return { source: c.source, attribution: c.attribution }; });
@@ -96,8 +99,9 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
         api.current.home = home; home();
 
         // ---- buildings: tiles near the view centre, nearest first, within the quality's budget ----
-        const tiles = new Map(); let gen = 0;
+        const tiles = new Map(), collide = new CollisionIndex(); let gen = 0, walkPos = null;
         const groundPoint = () => {
+          if (walkPos) return { lat: walkPos.lat, lon: walkPos.lon };                  // walking: load buildings around the walker, not around where the camera points
           const c = viewer.canvas, p = viewer.camera.pickEllipsoid(new Cesium.Cartesian2(c.clientWidth / 2, c.clientHeight / 2)); if (!p) return null;
           const g = Cesium.Cartographic.fromCartesian(p); return { lat: Cesium.Math.toDegrees(g.latitude), lon: Cesium.Math.toDegrees(g.longitude) };
         };
@@ -105,7 +109,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
           const key = `${t.x}/${t.y}`; if (tiles.has(key)) return 0; tiles.set(key, { primitive: null, n: 0 });
           try {
             const vt = await vstore.get(BUILDING_ZOOM, t.x, t.y); if (!vt) { tiles.delete(key); return 0; }       // null = no data for this tile (open sea, empty land)
-            const list = parseBuildings(vt, BUILDING_ZOOM, t.x, t.y), nw = tileCorner(BUILDING_ZOOM, t.x, t.y), se = tileCorner(BUILDING_ZOOM, t.x + 1, t.y + 1);
+            const list = parseBuildings(vt, BUILDING_ZOOM, t.x, t.y); collide.add(key, list); const nw = tileCorner(BUILDING_ZOOM, t.x, t.y), se = tileCorner(BUILDING_ZOOM, t.x + 1, t.y + 1);
             await sampler.prefetch(nw.lon, se.lat, se.lon, nw.lat, ELEV_ZOOM); if (cancelled || my !== gen) { tiles.delete(key); return 0; }
             const instances = [], hAt = (lo, la) => sampler.heightNow(lo, la, ELEV_ZOOM) ?? 0;      // no elevation (blocked/offline): buildings stand on flat ground, matching the flat terrain, instead of vanishing
             for (const b of list) {
@@ -127,12 +131,19 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
           if (h > 9000) return;                                                       // buildings only make sense close in
           const gp = groundPoint(); if (!gp) return;
           const want = buildingTilesAround(gp.lat, gp.lon, q.buildingRadiusM), keep = new Set(want.map((t) => `${t.x}/${t.y}`));
-          for (const [k, v] of tiles) if (!keep.has(k) && v.primitive) { scene.primitives.remove(v.primitive); tiles.delete(k); }
+          for (const [k, v] of tiles) if (!keep.has(k) && v.primitive) { scene.primitives.remove(v.primitive); tiles.delete(k); collide.remove(k); }
           let total = [...tiles.values()].reduce((s, v) => s + v.n, 0);
           for (const t of want) { if (cancelled || my !== gen || total >= q.maxBuildings) break; total += await buildTile(t, my); }
           if (!cancelled) setCount([...tiles.values()].reduce((s, v) => s + v.n, 0));
         };
         api.current.refresh = refresh; let deb = null;
+        // ---- first-person walking (walk.js / walkController.js): the player is stopped by the building footprints loaded around them ----
+        let lastWalkRefresh = 0;
+        const walker = createWalkController({ Cesium, viewer, collision: collide, heightAt: (lo, la) => sampler.heightNow(lo, la, ELEV_ZOOM),
+          onMove: (p) => { walkPos = p; if (Date.now() - lastWalkRefresh > 1500) { lastWalkRefresh = Date.now(); refresh(); } } });
+        api.current.walker = walker;
+        api.current.walkStart = () => { const gp = groundPoint() || { lat: center.lat, lon: center.lon }, hd = viewer.camera.heading; walkPos = null; walker.start({ lon: gp.lon, lat: gp.lat, heading: Number.isFinite(hd) ? hd : 0 }); walkPos = { lon: gp.lon, lat: gp.lat }; refresh(); };
+        api.current.walkStop = () => { walker.stop(); walkPos = null; };
         viewer.camera.moveEnd.addEventListener(() => { clearTimeout(deb); deb = setTimeout(refresh, 450); }); timers.push(() => clearTimeout(deb));
         setTimeout(refresh, 1200);
         api.current.setHour = (hh) => { viewer.clock.currentTime = Cesium.JulianDate.fromDate(utcForSolarHour(hh, center.lon)); scene.requestRender(); };
@@ -140,7 +151,7 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
         setStatus('ready');
       } catch (e) { if (!cancelled) { setError(e.message || String(e)); setStatus('error'); } }
     })();
-    return () => { cancelled = true; aborters.forEach((a) => a.abort()); api.current.vstore?.close(); timers.forEach((t) => t()); try { viewer && !viewer.isDestroyed() && viewer.destroy(); } catch { /* already gone */ } api.current = {}; };
+    return () => { cancelled = true; aborters.forEach((a) => a.abort()); api.current.walker?.stop(); api.current.vstore?.close(); timers.forEach((t) => t()); try { viewer && !viewer.isDestroyed() && viewer.destroy(); } catch { /* already gone */ } api.current = {}; };
   // The viewer is created once per opening; quality and hour are applied live below.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -148,7 +159,8 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
   useEffect(() => { if (api.current.applyQuality) { api.current.quality = quality; api.current.applyQuality(quality); api.current.refresh?.(); } }, [quality]);
   useEffect(() => { api.current.setHour?.(hour); }, [hour]);
   useEffect(() => { api.current.setGroundMode?.(ground); }, [ground]);
-  useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  useEffect(() => { if (walking) api.current.walkStart?.(); else api.current.walkStop?.(); }, [walking]);
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape') { if (walkRef.current) setWalking(false); else onClose(); } };      /* Esc leaves walk mode first, then closes the view */ window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   const btn = (on) => ({ padding: '4px 9px', fontSize: 12, fontFamily: S.mono, background: on ? 'rgba(126,184,212,0.2)' : 'transparent', border: `1px solid ${on ? S.accent : S.border}`, color: on ? S.accent : S.text, cursor: 'pointer' });
   const credit = useCallback(() => [BUILDINGS_ATTRIBUTION, TERRAIN_ATTRIBUTION, ground === 'satellite' ? imgInfo.attribution : null].filter(Boolean).join(' \u00B7 '), [imgInfo, ground]);      // the satellite image is only credited while it is shown
 
@@ -163,9 +175,18 @@ export default function Terrain3D({ center, zoom, onClose, watchdogMs = 8000, in
         {[['stylised', 'Stylised'], ['satellite', 'Satellite']].map(([k, l]) => <button key={k} onClick={() => setGround(k)} aria-pressed={ground === k} style={btn(ground === k)}>{l}</button>)}
         <label style={{ color: S.dim, display: 'flex', alignItems: 'center', gap: 6 }}>Sun (local solar hour)
           <input type="range" min="0" max="24" step="0.5" value={hour} onChange={(e) => setHour(Number(e.target.value))} aria-label="Time of day" />{hour}h</label>
-        <button onClick={() => api.current.home?.()} style={btn(false)}>Reset view</button>
+        <button onClick={() => setWalking((w) => !w)} disabled={status !== 'ready'} aria-pressed={walking} style={{ ...btn(walking), opacity: status === 'ready' ? 1 : 0.5 }}>{walking ? 'Stop walking' : 'Walk'}</button>
+        <button onClick={() => { api.current.walkStop?.(); setWalking(false); api.current.home?.(); }} style={btn(false)}>Reset view</button>
         <button onClick={onClose} aria-label="Close 3D view" style={{ ...btn(false), marginLeft: 'auto' }}>Close</button>
       </div>
+      {walking && <div data-testid="terrain3d-walk-hint" style={{ position: 'absolute', top: 96, left: '50%', transform: 'translateX(-50%)', background: S.bg, border: `1px solid ${S.border}`, padding: '5px 10px', color: S.text, fontSize: 12, fontFamily: S.mono, pointerEvents: 'none', textAlign: 'center' }}>Walking: W A S D or arrows to move &middot; drag to look &middot; Shift to run &middot; Esc to stop</div>}
+      {walking && (
+        <div data-testid="terrain3d-walk-pad" style={{ position: 'absolute', right: 14, bottom: 90, display: 'grid', gridTemplateColumns: 'repeat(3, 44px)', gridAutoRows: 44, gap: 4, touchAction: 'none', userSelect: 'none' }}>
+          {[[null], ['forward', '\u25B2'], [null], ['left', '\u25C0'], ['run', 'RUN'], ['right', '\u25B6'], [null], ['back', '\u25BC'], [null]].map(([axis, label], i) => axis
+            ? <button key={axis} data-axis={axis} aria-label={`Walk ${axis}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); api.current.walker?.setAxis(axis, 1); }} onPointerUp={() => api.current.walker?.setAxis(axis, 0)} onPointerCancel={() => api.current.walker?.setAxis(axis, 0)} onLostPointerCapture={() => api.current.walker?.setAxis(axis, 0)} style={{ ...btn(false), padding: 0, fontSize: 14, background: 'rgba(5,8,10,0.7)' }}>{label}</button>
+            : <span key={i} />)}
+        </div>
+      )}
       {status === 'loading' && <div data-testid="terrain3d-loading" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: S.text, fontFamily: S.mono, fontSize: 14, pointerEvents: 'none' }}>Loading 3D engine…</div>}
       {status === 'error' && (
         <div data-testid="terrain3d-error" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
