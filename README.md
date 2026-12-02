@@ -100,7 +100,7 @@ A direct-access toolkit for domain researchers (IIRS/NRSC/ISRO-adjacent workflow
 * A source-cited **PDF report** for any result (see [Scientific PDF Reporting](#scientific-pdf-reporting)).
 * For tools that measure something over time, a one-click **"View as … timelapse"** that replays the layer over the same AOI and dates (see **Timelapse** below).
 
-Results are cached (exact-match on tool + every parameter, 30-day TTL, Redis if `REDIS_URL` is set, in-memory otherwise), which is safe because a historical query over a fixed geometry and date range is deterministic.
+Results are cached (exact-match on tool + every parameter, up to a 30-day TTL, Redis if `REDIS_URL` is set, in-memory otherwise), which is safe because a historical query over a fixed geometry and date range is deterministic. Partial results (a failed Earth Engine sub-job) are reused for 5 minutes only. Setup, verification and troubleshooting for Render and localhost: [`docs/REDIS.md`](docs/REDIS.md); live status: `GET /health/cache?check=true`.
 
 ### Optical, terrain and land cover
 
@@ -423,7 +423,8 @@ Vayu/
 │   ├── app/services/
 │   │   ├── gee_client.py              # 9 natural-language-driven satellite metrics
 │   │   ├── gee_remote_sensing.py      # Spectra toolkit -- the 22 remote-sensing tools
-│   │   ├── gee_cache.py               # exact-match result cache for Spectra (Redis or in-memory)
+│   │   ├── gee_cache.py               # entry point for the exact-match result cache (agriculture, Spectra, location intel)
+│   │   ├── cache_store.py             # the cache itself: memory + optional Redis, degraded-result TTL, single-flight, status
 │   │   ├── timelapse_media.py         # timelapse video (GIF/MP4) assembly + frame fetching for PDFs (Earth Engine hosts only)
 │   │   ├── trend_stats.py             # Mann-Kendall + Sen's slope
 │   │   ├── accuracy_stats.py          # confusion matrix, OA/kappa, producer's/user's accuracy
@@ -482,9 +483,10 @@ FRED_API_KEY=your-fred-key
 ADMIN_API_KEY=your-chosen-admin-key
 ADMIN_EMAIL=you@example.com
 
-# Optional Redis: caches Spectra results and persists the intel feed across restarts; both fall back to in-memory (and silently
-# fall back again if Redis is unreachable)
-REDIS_URL=rediss://...
+# Optional Redis: the shared result cache (agriculture, Spectra, location intel, mandi/CEDA prices) and the intel feed persist across
+# restarts and free-tier spin-downs; everything falls back to in-memory if Redis is unreachable. See docs/REDIS.md.
+# Local: redis://localhost:6379/0   Render: the INTERNAL Key Value URL (same region)   TLS providers: rediss://...
+REDIS_URL=redis://localhost:6379/0
 
 # SEC EDGAR requires a descriptive User-Agent with a real contact address (company financials, relationship map, full-text search)
 SEC_USER_AGENT=Vayu Terminal you@yourdomain.com

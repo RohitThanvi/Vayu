@@ -120,6 +120,21 @@ class Settings(BaseSettings):
     # including a free Upstash instance's rediss://... connection string.
     REDIS_URL: str = ""
 
+    # ---- shared result cache (services/cache_store.py) ---------------------------------------------------
+    # Every value has a safe default; only REDIS_URL needs setting to turn on the shared (cross-restart) tier.
+    CACHE_ENABLED: bool = True                  # false = never cache (every request recomputes); for debugging only
+    CACHE_NAMESPACE: str = "vayu"               # key prefix; use a different one per environment if they share a Redis
+    CACHE_VERSION: str = "1"                    # bump to invalidate EVERY cached result at once (e.g. after changing a compute rule)
+    CACHE_BIND_TO_DEPLOY: bool = False          # true = also key by RENDER_GIT_COMMIT, so each deploy starts with a clean cache
+    CACHE_L1_MAX_MB: int = 32                   # per-process memory tier size cap (LRU evicts beyond it)
+    CACHE_L1_TTL_SECONDS: int = 300             # how long a hot entry may be served from process memory without asking Redis
+    CACHE_REDIS_TIMEOUT_SECONDS: float = 2.0    # connect/read timeout: a slow Redis must never slow a request
+    CACHE_REDIS_RETRY_SECONDS: int = 30         # after a Redis failure, wait this long before trying again
+    CACHE_DEGRADED_TTL_SECONDS: int = 300       # how long a partial/failed-input result may be reused (instead of the full TTL)
+    CACHE_COMPRESS_OVER_BYTES: int = 1024       # values larger than this are zlib-compressed in Redis (stretches small plans)
+    CACHE_MAX_ENTRY_KB: int = 1024              # a single result bigger than this is not cached
+    CACHE_SINGLEFLIGHT_WAIT_SECONDS: int = 180  # identical concurrent requests wait this long for the first one to finish
+
     @property
     def ALLOWED_ORIGINS(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS_STR.split(",") if o.strip()]

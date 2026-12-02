@@ -34,6 +34,7 @@ pacing individual calls, and treats a 429 as "not available right now" rather
 than blocking on the wait.
 """
 
+import asyncio
 import logging
 import statistics
 import time
@@ -43,6 +44,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from ...core.config import settings
+from ..cache_store import default_store
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +60,19 @@ class CedaRateLimited(Exception):
         super().__init__(f"CEDA rate limit hit, retry after {retry_after_seconds}s")
 
 
-_lookup_cache: Dict[str, Dict[str, Any]] = {}   # "commodities" | "geographies" -> {"data": {...}, "cached_at": t}
-_trend_cache: Dict[str, Dict[str, Any]] = {}    # "commodity|state" -> {"data": {...}, "cached_at": t}
+# Caching goes through the shared store (services/cache_store.py): bounded, and with Redis configured it survives restarts (important here:
+# CEDA allows only ~40 requests/hour, and a restart used to throw away 30 days of lookups and 7 days of trends).
+def _ckey(tool: str, params: Any) -> str:
+    return default_store().key(tool, params)
+
+
+async def _cget(key: str) -> Any:
+    hit = await asyncio.to_thread(default_store().get, key)
+    return hit.value if hit else None
+
+
+async def _cset(key: str, value: Any, ttl: float) -> None:
+    await asyncio.to_thread(default_store().set, key, value, ttl)
 
 
 def _headers() -> Dict[str, str]:
@@ -76,24 +89,26 @@ async def _request(client: httpx.AsyncClient, method: str, path: str, **kwargs) 
 
 
 async def _get_commodity_id_map(client: httpx.AsyncClient) -> Dict[str, int]:
-    cached = _lookup_cache.get("commodities")
-    if cached and (time.time() - cached["cached_at"]) < LOOKUP_CACHE_TTL_SECONDS:
-        return cached["data"]
+    key = _ckey("ceda_lookup", "commodities")
+    cached = await _cget(key)
+    if cached is not None:
+        return cached
     rows = await _request(client, "GET", "/agmarknet/commodities")
     id_map = {r["commodity_name"].strip().lower(): r["commodity_id"] for r in rows}
-    _lookup_cache["commodities"] = {"data": id_map, "cached_at": time.time()}
+    await _cset(key, id_map, LOOKUP_CACHE_TTL_SECONDS)
     return id_map
 
 
 async def _get_state_id_map(client: httpx.AsyncClient) -> Dict[str, int]:
-    cached = _lookup_cache.get("geographies")
-    if cached and (time.time() - cached["cached_at"]) < LOOKUP_CACHE_TTL_SECONDS:
-        return cached["data"]
+    key = _ckey("ceda_lookup", "geographies")
+    cached = await _cget(key)
+    if cached is not None:
+        return cached
     rows = await _request(client, "GET", "/agmarknet/geographies")   # one row per district; dedupe to states
     id_map: Dict[str, int] = {}
     for r in rows:
         id_map[r["census_state_name"].strip().lower()] = r["census_state_id"]
-    _lookup_cache["geographies"] = {"data": id_map, "cached_at": time.time()}
+    await _cset(key, id_map, LOOKUP_CACHE_TTL_SECONDS)
     return id_map
 
 
@@ -163,10 +178,10 @@ async def get_price_trend(commodity: str, state: Optional[str] = None) -> Dict[s
         return {"available": False, "error": "CEDA_API_KEY not configured"}
 
     state = state or DEFAULT_STATE
-    cache_key = f"{commodity.strip().lower()}|{state.strip().lower()}"
-    cached = _trend_cache.get(cache_key)
-    if cached and (time.time() - cached["cached_at"]) < TREND_CACHE_TTL_SECONDS:
-        return cached["data"]
+    cache_key = _ckey("ceda_trend", f"{commodity.strip().lower()}|{state.strip().lower()}")
+    cached = await _cget(cache_key)
+    if cached is not None:
+        return cached
 
     try:
         async with httpx.AsyncClient() as client:
@@ -174,14 +189,14 @@ async def get_price_trend(commodity: str, state: Optional[str] = None) -> Dict[s
             commodity_id = commodities.get(commodity.strip().lower())
             if commodity_id is None:
                 result = {"available": False, "error": f"commodity '{commodity}' not found in CEDA lookup"}
-                _trend_cache[cache_key] = {"data": result, "cached_at": time.time()}
+                await _cset(cache_key, result, TREND_CACHE_TTL_SECONDS)
                 return result
 
             states = await _get_state_id_map(client)
             state_id = states.get(state.strip().lower())
             if state_id is None:
                 result = {"available": False, "error": f"state '{state}' not found in CEDA lookup"}
-                _trend_cache[cache_key] = {"data": result, "cached_at": time.time()}
+                await _cset(cache_key, result, TREND_CACHE_TTL_SECONDS)
                 return result
 
             body = {
@@ -196,14 +211,14 @@ async def get_price_trend(commodity: str, state: Optional[str] = None) -> Dict[s
                 result = {"available": False, "error": "no usable price points in CEDA response"}
             else:
                 result = {"available": True, "source": "CEDA Agri Market Data (Ashoka University)", **trend}
-            _trend_cache[cache_key] = {"data": result, "cached_at": time.time()}
+            await _cset(cache_key, result, TREND_CACHE_TTL_SECONDS)
             return result
     except CedaRateLimited as e:
         logger.warning(f"CEDA rate-limited for '{commodity}'/{state}, retry_after={e.retry_after_seconds}s")
         result = {"available": False, "error": f"CEDA rate limit hit (retry after {e.retry_after_seconds}s)"}
         # Cache the rate-limit result too (short-lived) -- otherwise every crop in the
         # same suitability call re-hits the same 429 instead of backing off together.
-        _trend_cache[cache_key] = {"data": result, "cached_at": time.time() - TREND_CACHE_TTL_SECONDS + 300}
+        await _cset(cache_key, result, 300)
         return result
     except Exception as e:
         body_snippet = ""

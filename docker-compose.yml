@@ -8,6 +8,11 @@ services:
     env_file: ./backend/.env
     environment:
       - ENVIRONMENT=production
+      # Shared result cache (see docs/REDIS.md). Overrides any REDIS_URL in backend/.env while running under compose.
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
     ports:
       - "8000:8000"
     healthcheck:
@@ -16,6 +21,21 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+
+  # Cache only: no snapshots, no append-only file, 128 MB cap, least-recently-used eviction. Published on localhost
+  # only, so `redis-cli -p 6379` works from the host (and a backend run outside Docker can use redis://localhost:6379/0).
+  redis:
+    image: redis:7-alpine
+    container_name: vayu-redis
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   frontend:
     build:

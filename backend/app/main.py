@@ -27,6 +27,7 @@ from .api.reporting_endpoints import router as reporting_router
 from .api.auth_endpoints import router as auth_router
 from .api.remote_sensing_endpoints import router as remote_sensing_router
 from .api.realestate_endpoints import router as realestate_router
+from .api.cache_endpoints import router as cache_router
 from .services.intel.scheduler import get_scheduler
 from .services.agri.alert_engine import get_agri_engine
 from .services.agri.whatsapp import send_whatsapp_message
@@ -105,6 +106,7 @@ app.include_router(reporting_router, prefix="/api/v1")
 app.include_router(auth_router,      prefix="/api/v1")
 app.include_router(remote_sensing_router, prefix="/api/v1")
 app.include_router(realestate_router, prefix="/api/v1")
+app.include_router(cache_router)                       # GET /health/cache (no prefix, next to /health)
 
 
 # ── Access logging ────────────────────────────────────────────────────────────

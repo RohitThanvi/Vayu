@@ -18,6 +18,7 @@ cache-miss request. A stale cache entry is served on total failure — matches
 the "stale beats empty" pattern used elsewhere in this project.
 """
 
+import asyncio
 import logging
 import time
 from typing import Any, Dict, Optional
@@ -25,6 +26,7 @@ from typing import Any, Dict, Optional
 import httpx
 
 from ...core.config import settings
+from ..cache_store import default_store
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +34,9 @@ RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"  # "Current Daily Price of 
 BASE_URL = f"https://api.data.gov.in/resource/{RESOURCE_ID}"
 
 CACHE_TTL_SECONDS = 60 * 60 * 3  # mandi prices update once/day; 3h keeps the UI fresh-feeling without hammering a flaky endpoint
-_cache: Dict[str, Dict[str, Any]] = {}  # key -> {"data": ..., "cached_at": float}
+# Past its 3 h freshness an entry is kept this much longer, ONLY to be served (labelled "stale") when data.gov.in is down. The cache is the
+# shared one (services/cache_store.py): bounded, and with Redis configured it survives restarts, so the stale fallback still works after one.
+STALE_GRACE_SECONDS = 7 * 24 * 60 * 60
 
 
 def _cache_key(commodity, state, district, limit) -> str:
@@ -46,10 +50,11 @@ async def get_mandi_prices(commodity: Optional[str] = None, state: Optional[str]
         logger.warning("mandi price fetch skipped — AQI_API_KEY not configured")
         return {"records": [], "error": "AQI_API_KEY not configured", "source": "data.gov.in Agmarknet"}
 
-    key = _cache_key(commodity, state, district, limit)
-    cached = _cache.get(key)
-    if cached and (time.time() - cached["cached_at"]) < CACHE_TTL_SECONDS:
-        return {**cached["data"], "cache": "hit"}
+    store = default_store()
+    key = store.key("agri_mandi", _cache_key(commodity, state, district, limit))
+    cached = await asyncio.to_thread(store.get, key, allow_stale=True)       # Hit(value, state, age_s) or None
+    if cached and cached.state == "fresh":
+        return {**cached.value, "cache": "hit"}
 
     params = {"api-key": api_key, "format": "json", "limit": str(limit)}
     if commodity:
@@ -104,8 +109,8 @@ async def get_mandi_prices(commodity: Optional[str] = None, state: Optional[str]
             last_detail = f"{type(e).__name__}: {e}{body_snippet}" if str(e) else f"{type(e).__name__}{body_snippet}"
     else:
         if cached:
-            logger.warning(f"mandi: all attempts failed, serving stale cache from {time.time()-cached['cached_at']:.0f}s ago")
-            return {**cached["data"], "cache": "stale", "error": last_detail}
+            logger.warning(f"mandi: all attempts failed, serving stale cache from {cached.age_s:.0f}s ago")
+            return {**cached.value, "cache": "stale", "error": last_detail}
         return {"records": [], "error": last_detail or "unknown error", "source": "data.gov.in Agmarknet"}
 
     records = data.get("records", [])
@@ -119,5 +124,5 @@ async def get_mandi_prices(commodity: Optional[str] = None, state: Optional[str]
         for r in records
     ]
     result = {"records": parsed, "count": len(parsed), "source": "data.gov.in Agmarknet"}
-    _cache[key] = {"data": result, "cached_at": time.time()}
+    await asyncio.to_thread(store.set, key, result, CACHE_TTL_SECONDS, stale_ttl=STALE_GRACE_SECONDS)
     return {**result, "cache": "miss"}

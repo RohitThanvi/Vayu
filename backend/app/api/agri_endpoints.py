@@ -20,6 +20,7 @@ from ..services.satellite_imagery import (get_groundwater_thumbnail, get_lst_thu
                                           get_soil_moisture_thumbnail)
 from ..services import gee_remote_sensing as rs
 from ..services.gee_cache import cached_compute, DEFAULT_TTL_SECONDS
+from ..services.agri import cache_policy
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/agri", tags=["Agriculture"])
@@ -135,7 +136,7 @@ async def risk_score(req: RiskScoreRequest):
         return await asyncio.to_thread(
             cached_compute, "agri_risk_score", key,
             lambda: compute_risk_score(aoi=req.aoi_geojson, as_of=req.as_of, region_id=req.region_id),
-            FEEDBACK_MIXED_TTL_SECONDS,
+            FEEDBACK_MIXED_TTL_SECONDS, degraded=cache_policy.risk_score_degraded,
         )
     except Exception as e:
         logger.error(f"risk_score endpoint failed: {e}", exc_info=True)
@@ -159,14 +160,16 @@ async def _risk_assessment_inputs(req: RiskScoreRequest) -> Dict[str, Any]:
     try:
         profile = await asyncio.to_thread(
             cached_compute, "agri_crop_profile", {"lat": None, "lon": None, "aoi": aoi},
-            lambda: crop_suitability.sample_location_profile(lat=None, lon=None, aoi=aoi), 86400 * 7)
+            lambda: crop_suitability.sample_location_profile(lat=None, lon=None, aoi=aoi), 86400 * 7,
+            degraded=cache_policy.crop_profile_degraded)
     except Exception as e:
         logger.warning(f"risk assessment: land profile unavailable: {e}")
         profile_error = str(e)[:200]
     try:
         result = await asyncio.to_thread(
-            cached_compute, "agri_risk_assessment_v2", {"aoi": aoi, "as_of": as_of, "profile": bool(profile)},
-            lambda: risk_assessment.json_safe(risk_assessment.compute_risk_assessment(aoi=aoi, as_of=as_of, profile=profile or {})), DEFAULT_TTL_SECONDS)
+            cached_compute, "agri_risk_assessment_v2", {"aoi": aoi, "as_of": as_of, "profile": cache_policy.fingerprint(profile)},
+            lambda: risk_assessment.json_safe(risk_assessment.compute_risk_assessment(aoi=aoi, as_of=as_of, profile=profile or {})), DEFAULT_TTL_SECONDS,
+            degraded=lambda r: cache_policy.risk_assessment_degraded(r) or profile is None or cache_policy.crop_profile_degraded(profile))
     except Exception as e:
         logger.error(f"risk_assessment endpoint failed: {e}", exc_info=True)
         raise HTTPException(status_code=422, detail=f"Risk assessment failed: {e}")
@@ -274,12 +277,12 @@ async def drought_dashboard(req: RiskScoreRequest):
     current_task = asyncio.to_thread(
         cached_compute, "agri_risk_score", current_key,
         lambda: compute_risk_score(aoi=req.aoi_geojson, as_of=req.as_of, region_id=req.region_id),
-        FEEDBACK_MIXED_TTL_SECONDS,
+        FEEDBACK_MIXED_TTL_SECONDS, degraded=cache_policy.risk_score_degraded,
     )
     trend_task = asyncio.to_thread(
         cached_compute, "agri_drought_trend", trend_key,
         lambda: compute_drought_trend(aoi=req.aoi_geojson, as_of=req.as_of),
-        DEFAULT_TTL_SECONDS,
+        DEFAULT_TTL_SECONDS, degraded=cache_policy.drought_trend_degraded,
     )
 
     current_result, trend_result = await asyncio.gather(current_task, trend_task, return_exceptions=True)
@@ -464,7 +467,8 @@ async def _pathway_inputs(req):
         key = {"lat": req.lat, "lon": req.lon, "aoi": req.aoi_geojson}
         profile = await asyncio.to_thread(
             cached_compute, "agri_crop_profile", key,
-            lambda: crop_suitability.sample_location_profile(lat=req.lat, lon=req.lon, aoi=req.aoi_geojson), 86400 * 7)
+            lambda: crop_suitability.sample_location_profile(lat=req.lat, lon=req.lon, aoi=req.aoi_geojson), 86400 * 7,
+            degraded=cache_policy.crop_profile_degraded)
         climate = crop_pathways.climate_from_profile(profile)
         if req.ph_override is not None:
             climate["ph"] = req.ph_override
@@ -517,7 +521,7 @@ async def irrigation_advisory(req: IrrigationAdvisoryRequest):
         return await asyncio.to_thread(
             cached_compute, "agri_irrigation_advisory_v2", key,
             lambda: compute_irrigation_advisory(aoi=req.aoi_geojson, as_of=req.as_of, crop_id=req.crop_id, sowing_date=req.sowing_date),
-            DEFAULT_TTL_SECONDS,
+            DEFAULT_TTL_SECONDS, degraded=cache_policy.irrigation_degraded,
         )
     except HTTPException:
         raise
@@ -590,7 +594,7 @@ async def crop_suitability_endpoint(req: CropSuitabilityRequest):
         profile = await asyncio.to_thread(
             cached_compute, "agri_crop_profile", key,
             lambda: crop_suitability.sample_location_profile(lat=req.lat, lon=req.lon, aoi=req.aoi_geojson),
-            86400 * 7,
+            86400 * 7, degraded=cache_policy.crop_profile_degraded,
         )
         overrides = req.soil_overrides.model_dump(exclude_none=True) if req.soil_overrides else None
         result = crop_suitability.score_crops(profile, irrigation_available=req.irrigation_available, overrides=overrides, season=req.season)
