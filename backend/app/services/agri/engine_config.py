@@ -78,3 +78,8 @@ CONF_PENALTY_NDVI_BARE = 0.05     # ESTIMATE: small, because bare in a season is
 
 # ---- irrigation context
 IRRIGATED_SHARE_AUTO = 0.5        # ESTIMATE: irrigation_available=null resolves to True when >= this share of the area's cropland is irrigated (GFSAD1000)
+
+# ---- seasonal-normal anomaly (baseline.py / stress_math.py)
+# The z-score divides by the SAMPLE standard deviation of the prior years (n-1), not the population one (n): with only a handful of years the n divisor
+# understates the spread and inflates |z| by sqrt(n/(n-1)) (about 12% at n=5). That factor is arithmetic, not an estimate.
+BASELINE_MIN_YEARS = 3            # ESTIMATE: fewer prior years with data than this -> no z-score (a standard deviation from 2 points is not usable). The archive limits the choice: Sentinel-2 SR starts 2017-03-28 and its 2017-2018 coverage is not global (EE catalog).
