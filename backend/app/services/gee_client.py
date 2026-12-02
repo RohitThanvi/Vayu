@@ -220,16 +220,24 @@ def _sentinel2_ndvi_composite(region: ee.Geometry, start: ee.Date, end: ee.Date)
 
 # ── Area helpers ──────────────────────────────────────────────────────────────
 
+class AreaUnavailableError(RuntimeError):
+    """The area reduction returned no value. Raised instead of reporting 0 km2, because 0 km2 means "measured, none there"."""
+
+
 def _calc_area_km2(mask: ee.Image, region: ee.Geometry, scale: int = 100) -> float:
-    """Calculate area in km². Uses scale=100m by default to avoid memory limits.
-    tileScale=4 splits the reduction into smaller tiles server-side — this is
-    the fix GEE recommends for "User memory limit exceeded" (bestEffort alone
-    adjusts the pixel scale, but large/complex AOIs like a whole district
-    boundary from the place-search bar can still blow the interactive compute
-    budget on the reduction step itself)."""
+    """Area in km2 where `mask` is non-zero.
+
+    A masked (no-data) pixel counts as 0 area, via unmask(0), so an all-masked or all-zero mask yields a REAL 0.0 (measured, nothing there).
+    If the reduction returns no value at all (the AOI touches no pixel, or the call failed), AreaUnavailableError is raised: the earlier
+    `or 0` turned that into 0 km2, indistinguishable from "no drought / no loss".
+
+    `scale` defaults to 100 m, unchanged for the many existing callers, to stay inside interactive memory limits; bestEffort may coarsen it further.
+    Callers that need native resolution (the stress engine) pass an explicit scale. tileScale=4 splits the reduction into smaller tiles.
+    NOT live-tested: Earth Engine is unreachable from the dev sandbox, the tests drive a stand-in.
+    """
     result = (
         ee.Image.pixelArea()
-        .updateMask(mask)
+        .updateMask(mask.unmask(0).gt(0))
         .reduceRegion(
             reducer=ee.Reducer.sum(),
             geometry=region,
@@ -240,7 +248,9 @@ def _calc_area_km2(mask: ee.Image, region: ee.Geometry, scale: int = 100) -> flo
         )
         .get("area")
         .getInfo()
-    ) or 0
+    )
+    if result is None:
+        raise AreaUnavailableError("area reduction returned no value (AOI outside the image footprint, or the reduction failed)")
     return result / 1_000_000
 
 
