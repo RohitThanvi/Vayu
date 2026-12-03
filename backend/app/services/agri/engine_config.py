@@ -95,3 +95,8 @@ GW_IDW_POWER = 2.0                  # ESTIMATE (inverse-distance weighting expon
 GW_MIN_WELLS = 3                    # ESTIMATE: fewer wells cannot surround a point, so no area-wide value is produced
 GW_MAX_RADIUS_KM = 25.0             # ESTIMATE: wells farther than this from the AOI centre are not used; set from the real CGWB network density once a download is available
 GRACE_STALE_DAYS = 180              # ESTIMATE: a GRACE record whose last month is older than this before the assessment date is called stale
+
+# ---- v2.0 evidence handling (assessment_v2_0.py)
+ALERT_CRITICAL_CODES = {"usdm": (4, 5), "kogan": (3, 4)}     # VAYU convention on published classes: the top TWO classes of the US Drought Monitor (D3 extreme, D4 exceptional) or Kogan (severe, extreme) raise a CRITICAL alert
+ALERT_ELEVATED_CODES = {"usdm": (2, 3), "kogan": (1, 2)}     # the next two classes down (USDM D1 moderate, D2 severe; Kogan mild, moderate) raise an ELEVATED alert. USDM D0 'abnormally dry' raises none. The class limits are published; the grouping into two alert levels is VAYU's.
+STALE_INDICATOR_DAYS = GRACE_STALE_DAYS

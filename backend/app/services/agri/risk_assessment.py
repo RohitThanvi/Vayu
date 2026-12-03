@@ -363,6 +363,11 @@ def _safe(fn, *a, **k):
 
 def compute_risk_assessment(aoi: Dict[str, Any], as_of: Optional[str] = None, profile: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Gather every source concurrently (each can fail on its own), then assemble. Earth Engine paths are mock-tested only from the dev sandbox."""
+    return assemble_assessment(gather_risk_inputs(aoi, as_of, profile))
+
+
+def gather_risk_inputs(aoi: Dict[str, Any], as_of: Optional[str] = None, profile: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The network half of compute_risk_assessment: every source fetched concurrently, each failure recorded under `errors`. Shared with the v2.0 assessment."""
     from ..gee_remote_sensing import compute_vegetation_drought_index
     from . import crop_suitability
     from .baseline import compute_seasonal_baseline
@@ -385,4 +390,4 @@ def compute_risk_assessment(aoi: Dict[str, Any], as_of: Optional[str] = None, pr
             val, er = fu.result(); out[k] = val
             if er: out["errors"][k] = er
     if profile is not None: out["profile"] = profile
-    return assemble_assessment(out)
+    return out
