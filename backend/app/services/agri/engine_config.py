@@ -83,3 +83,15 @@ IRRIGATED_SHARE_AUTO = 0.5        # ESTIMATE: irrigation_available=null resolves
 # The z-score divides by the SAMPLE standard deviation of the prior years (n-1), not the population one (n): with only a handful of years the n divisor
 # understates the spread and inflates |z| by sqrt(n/(n-1)) (about 12% at n=5). That factor is arithmetic, not an estimate.
 BASELINE_MIN_YEARS = 3            # ESTIMATE: fewer prior years with data than this -> no z-score (a standard deviation from 2 points is not usable). The archive limits the choice: Sentinel-2 SR starts 2017-03-28 and its 2017-2018 coverage is not global (EE catalog).
+
+# ---- groundwater intelligence (groundwater_intel.py). Everything below is a VAYU convention or an ESTIMATE unless a source is named.
+GW_PRE_MONSOON_MONTHS = (5, 6)      # May-June; GW_POST_MONSOON_MONTHS Oct-Nov: the windows used by the Punjab/Haryana well compilation of Densmore (2019), BGS, doi:10.5285/5c35d22b-2078-4b5f-b02f-d7b03ef49af9. CGWB's own measurement months must be confirmed from a real download.
+GW_POST_MONSOON_MONTHS = (10, 11)
+GW_MK_ALPHA = 0.05                  # conventional significance level for the Mann-Kendall test
+GW_MIN_YEARS_TREND = 8              # ESTIMATE: years of same-season observations before a trend is called "sufficient" (below it the slope is reported as provisional, with no significance claim)
+GW_MIN_YEARS_PROVISIONAL = 4        # ESTIMATE: below this no slope is reported at all
+GW_MAX_OBS_AGE_DAYS = 400           # ESTIMATE: a well whose latest reading is older than this (more than one missed annual cycle) does not count as current evidence
+GW_IDW_POWER = 2.0                  # ESTIMATE (inverse-distance weighting exponent; a common default, not fitted)
+GW_MIN_WELLS = 3                    # ESTIMATE: fewer wells cannot surround a point, so no area-wide value is produced
+GW_MAX_RADIUS_KM = 25.0             # ESTIMATE: wells farther than this from the AOI centre are not used; set from the real CGWB network density once a download is available
+GRACE_STALE_DAYS = 180              # ESTIMATE: a GRACE record whose last month is older than this before the assessment date is called stale
