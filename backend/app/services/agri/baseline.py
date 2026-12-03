@@ -25,18 +25,19 @@ logger = logging.getLogger(__name__)
 def compute_seasonal_baseline(aoi: Dict[str, Any], as_of: str = None,
                                years_back: int = 5, window_days: int = 15) -> Dict[str, Any]:
     """
-    Compares the current NDVI (averaged over a window_days window centered on
-    `as_of`) against the mean and std-dev of NDVI in that same calendar window
-    across the previous `years_back` years — a true seasonal-normal comparison,
-    not a rolling year-over-year diff.
+    Compares the current NDVI (median composite over the `window_days` days up to
+    `as_of`) with the same trailing window, same length and same calendar days, in each
+    of the previous `years_back` years: a seasonal-normal comparison, not a rolling
+    year-over-year diff. Windows are built by stress_math.same_window_bounds.
     """
     as_of = as_of or datetime.utcnow().strftime("%Y-%m-%d")
     as_of_dt = datetime.strptime(as_of, "%Y-%m-%d")
     region = _polygon_geometry(aoi)
 
-    def ndvi_for_window(center_dt: datetime) -> Optional[float]:
-        start = ee.Date((center_dt - timedelta(days=window_days)).strftime("%Y-%m-%d"))
-        end = _cap_end_date((center_dt + timedelta(days=window_days)).strftime("%Y-%m-%d"))
+    def ndvi_for_window(year: int) -> Optional[float]:
+        w0, w1 = stress_math.same_window_bounds(as_of_dt, year, window_days)
+        start = ee.Date(w0)
+        end = _cap_end_date(w1)      # only ever bites for the current year (no imagery after today); the window length is already identical
         col = (
             ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
             .filterBounds(region)
@@ -50,14 +51,8 @@ def compute_seasonal_baseline(aoi: Dict[str, Any], as_of: str = None,
         stats = ndvi.reduceRegion(reducer=ee.Reducer.mean(), geometry=region, scale=30, maxPixels=1e9).getInfo()
         return stats.get("nd")
 
-    current = ndvi_for_window(as_of_dt)
-    def same_day_in(year: int) -> datetime:
-        try:
-            return as_of_dt.replace(year=year)
-        except ValueError:      # 29 February in a non-leap year
-            return as_of_dt.replace(year=year, day=28)
-
-    history = {as_of_dt.year - y: ndvi_for_window(same_day_in(as_of_dt.year - y)) for y in range(1, years_back + 1)}
+    current = ndvi_for_window(as_of_dt.year)
+    history = {as_of_dt.year - y: ndvi_for_window(as_of_dt.year - y) for y in range(1, years_back + 1)}
 
     r = stress_math.seasonal_anomaly(current, history)
     rnd = lambda v, k: round(v, k) if v is not None else None

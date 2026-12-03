@@ -73,12 +73,15 @@ class FakeEE:
     """ImageCollection(...).filterBounds().filterDate(start, end).map(f) -> .size().getInfo(), .map(f).median().reduceRegion(...).getInfo() -> {'nd': value of that window's YEAR}."""
     def __init__(self, by_year):
         self.by_year = by_year
+        self.windows = []
         outer = self
 
         class Col:
             def __init__(s, year=None): s.year = year
             def filterBounds(s, _): return s
-            def filterDate(s, start, end): return Col(int(str(start)[:4]))
+            def filterDate(s, start, end):
+                outer.windows.append((str(start), str(end)))
+                return Col(int(str(start)[:4]))
             def map(s, f): return s
             def size(s): return Info(0 if outer.by_year.get(s.year) is None else 5)
             def median(s): return Img(s.year)
@@ -95,7 +98,9 @@ class FakeEE:
 
 
 def run_baseline(monkeypatch, by_year, **kw):
-    monkeypatch.setattr(baseline, "ee", FakeEE(by_year))
+    fake = FakeEE(by_year)
+    run_baseline.last_fake = fake
+    monkeypatch.setattr(baseline, "ee", fake)
     monkeypatch.setattr(baseline, "_polygon_geometry", lambda aoi: "region")
     monkeypatch.setattr(baseline, "_cap_end_date", lambda d: _Date(d))
     monkeypatch.setattr(baseline, "_mask_s2_clouds", lambda i: i)
@@ -128,3 +133,23 @@ def test_baseline_wrapper_leap_day_does_not_crash(monkeypatch):
     monkeypatch.setattr(baseline, "_mask_s2_clouds", lambda i: i)
     r = baseline.compute_seasonal_baseline({}, as_of="2024-02-29", years_back=3)
     assert r["years_used"] == 3
+
+
+def test_every_year_uses_the_same_length_and_calendar_window(monkeypatch):
+    """Finding: prior years used a 30-day centred window while the current year's was cut at today to 15 days; a rising-NDVI season then biased the anomaly."""
+    run_baseline(monkeypatch, {y: 0.4 for y in range(2018, 2027)}, years_back=5, window_days=15)
+    wins = run_baseline.last_fake.windows
+    assert len(wins) == 6                                                   # current year + 5 prior years, one window each
+    d = lambda t: datetime.strptime(t, "%Y-%m-%d")
+    assert {(d(e) - d(s)).days for s, e in wins} == {15}                    # identical length in every year
+    assert {(d(s).month, d(s).day, d(e).month, d(e).day) for s, e in wins} == {(10, 18, 11, 2)}   # identical calendar days: 18 Oct .. 1 Nov inclusive (as_of 2026-11-01)
+    assert sorted(int(s[:4]) for s, _ in wins) == [2021, 2022, 2023, 2024, 2025, 2026]
+
+
+def test_same_window_bounds_hand_values():
+    assert sm.same_window_bounds(datetime(2026, 12, 3), 2026, 15) == ("2026-11-19", "2026-12-04")      # 15 days: 19 Nov .. 3 Dec inclusive
+    assert sm.same_window_bounds(datetime(2026, 12, 3), 2023, 15) == ("2023-11-19", "2023-12-04")
+
+
+def test_same_window_bounds_leap_day():
+    assert sm.same_window_bounds(datetime(2024, 2, 29), 2023, 10) == ("2023-02-19", "2023-03-01")

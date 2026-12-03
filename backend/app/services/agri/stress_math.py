@@ -3,6 +3,7 @@
 Earth Engine code elsewhere only produces the per-year window values; everything that turns them into a z-score and a status lives here.
 """
 import math
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import engine_config as cfg
@@ -58,3 +59,17 @@ def seasonal_anomaly(current: Optional[float], history_by_year: Dict[int, Option
         return {**out, "z_score": None, "status": "insufficient_data", "reason": "no year-to-year spread in the baseline, so a z-score is undefined"}
     z = anomaly / std
     return {**out, "z_score": z, "status": status_from_z(z)}
+
+
+def same_window_bounds(as_of: datetime, year: int, window_days: int) -> tuple:
+    """(start, end_exclusive) as 'YYYY-MM-DD' for the SAME trailing window in `year`: the `window_days` days up to and including that year's as_of calendar day.
+
+    Every year, including the current one, gets a window of identical length ending on the same calendar day, so the anomaly compares like with like.
+    The earlier code used as_of +- window_days for prior years but the current year's end was cut at today, giving a 15-day trailing window against
+    30-day centred windows: in a season where NDVI is rising (rice -> wheat in NW India in early December) that made the normal too high.
+    """
+    try:
+        day = as_of.replace(year=year)
+    except ValueError:      # 29 February in a non-leap year
+        day = as_of.replace(year=year, day=28)
+    return (day - timedelta(days=window_days - 1)).strftime("%Y-%m-%d"), (day + timedelta(days=1)).strftime("%Y-%m-%d")
