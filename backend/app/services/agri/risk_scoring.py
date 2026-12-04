@@ -38,6 +38,20 @@ WEIGHTS = {
 }
 
 
+def two_year_start(end_dt: datetime) -> str:
+    """Start date to pass to compute_vegetation_change / compute_drought_index so their TWO internal one-year composites are distinct.
+
+    Both functions build start composite = [start, start + 1 year] and end composite = [end - 1 year, end]. With start = end - 365 days those two windows are the
+    SAME window, so the 'start', 'end' and 'change' they report are identical by construction (change is exactly 0 every time). Starting 730 days back makes them
+    adjacent, different years. The vegetation call was fixed this way earlier (with 730 days; now two calendar years); the drought call (score and trend) was not, so NDDI start/end/change never compared anything.
+    """
+    try:
+        start = end_dt.replace(year=end_dt.year - 2)
+    except ValueError:       # 29 February
+        start = end_dt.replace(year=end_dt.year - 2, day=28)
+    return start.strftime("%Y-%m-%d")      # two CALENDAR years back, so [start, start+1y] and [end-1y, end] are exactly adjacent (730 days back would overlap by a day across a leap day)
+
+
 def _clamp(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
     return max(lo, min(hi, v))
 
@@ -122,7 +136,7 @@ def compute_risk_score(aoi: Dict[str, Any], as_of: Optional[str] = None,
     # always 0.0", not a data-availability issue. Using a start_date 2
     # years back (only for this call) makes the two internal windows land
     # on genuinely distinct, adjacent 1-year periods instead.
-    veg_start_date = (end_dt - timedelta(days=730)).strftime("%Y-%m-%d")
+    veg_start_date = two_year_start(end_dt)
 
     # These three GEE calls are fully independent — each builds its own
     # ee.Image/ee.Geometry locally and shares no mutable state with the
@@ -142,7 +156,7 @@ def compute_risk_score(aoi: Dict[str, Any], as_of: Optional[str] = None,
         return compute_vegetation_change(aoi=aoi, start_date=veg_start_date, end_date=end_date)["metrics"]
 
     def _run_drought():
-        return compute_drought_index(aoi=aoi, start_date=start_date, end_date=end_date)["metrics"]
+        return compute_drought_index(aoi=aoi, start_date=veg_start_date, end_date=end_date)["metrics"]      # two distinct years, see two_year_start
 
     def _run_moisture():
         return compute_soil_moisture(aoi=aoi, start_date=start_date, end_date=end_date)["metrics"]
@@ -268,7 +282,13 @@ def _explain(score: float, band: str, sub_scores: Dict, drought_m: Dict, veg_m: 
         loss_pct = veg_m.get("loss_pct")
         parts.append(f"vegetation loss of {loss_pct:.1f}% over the period" if loss_pct else "notable vegetation loss")
     if sub_scores.get("moisture_deficit") and sub_scores["moisture_deficit"] > 40:
-        parts.append("declining soil moisture")
+        # The sub-score is (fall in moisture + share of the area in dry stress) / 2, so it can exceed 40 with NO fall at all (an arid area that is always dry). Say which it is.
+        change = moist_m.get("moisture_change")
+        dry_pct = moist_m.get("dry_stress_pct")
+        if change is not None and change < 0:
+            parts.append("declining soil moisture")
+        else:
+            parts.append(f"persistently low soil moisture ({dry_pct:.0f}% of the area in dry stress, no fall over the period)" if dry_pct is not None else "persistently low soil moisture (no fall over the period)")
 
     missing = [k.replace("_", " ") for k, v in sub_scores.items() if v is None]
     missing_note = ""
@@ -322,12 +342,12 @@ def compute_drought_trend(aoi: Dict[str, Any], as_of: Optional[str] = None,
     # current score already makes.
     def _run_checkpoint(i):
         checkpoint_end = end_dt - timedelta(days=interval_days * i)
-        checkpoint_start = checkpoint_end - timedelta(days=365)
+        checkpoint_start_str = two_year_start(checkpoint_end)
         date_str = checkpoint_end.strftime("%Y-%m-%d")
         try:
             result = compute_drought_index(
                 aoi=aoi,
-                start_date=checkpoint_start.strftime("%Y-%m-%d"),
+                start_date=checkpoint_start_str,
                 end_date=date_str,
             )
             pct = result["metrics"].get("drought_affected_pct")
