@@ -27,6 +27,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useIsMobile } from '../hooks/useIsMobile';
 import HeroEarth from './HeroEarth';
+import InstagramShowcase, { InstagramFooterLink } from './InstagramShowcase';
 
 // Account system (signup/login/password-reset) is disabled for the MVP
 // tier-picker pivot — see banner comments below and in AppGate.jsx /
@@ -1091,6 +1092,19 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
         </SectionFX>
       </div>
 
+      {/* Instagram — latest post, deliberately ABOVE the Developer section. Same container (maxWidth 1200), same section padding and the same eyebrow/title
+          styles as its neighbours so the left edge of the copy and the right edge of the card line up with the Tiers grid. It is not registered in sectionRefs,
+          so the nav's active-link observer ignores it (there is no nav entry for it) and keeps the previous highlight. */}
+      <div data-section="instagram" style={{ position: 'relative', overflow: 'hidden', padding: isMobile ? '60px 20px' : '100px 28px', borderTop: `1px solid ${S.border}` }}>
+        <SectionFX variant="unfurl" root={scrollContainerRef.current}>
+        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+          <Reveal root={scrollContainerRef.current}>
+            <InstagramShowcase isMobile={isMobile} root={scrollContainerRef.current} />
+          </Reveal>
+        </div>
+        </SectionFX>
+      </div>
+
       {/* Developer */}
       <div ref={el => sectionRefs.current.founder = el} data-section="founder" style={{ padding: isMobile ? '60px 20px' : '100px 28px', borderTop: `1px solid ${S.border}` }}>
         <SectionFX variant="drift" root={scrollContainerRef.current}>
@@ -1156,7 +1170,11 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
               &copy; {new Date().getFullYear()} Rosoft. All rights reserved.
             </div>
           </div>
-          <div style={{ fontFamily: S.mono, fontSize: 11, letterSpacing: 1, color: S.text4 }}>VAYU — Geospatial &amp; Business Intelligence</div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ fontFamily: S.mono, fontSize: 11, letterSpacing: 1, color: S.text4 }}>VAYU — Geospatial &amp; Business Intelligence</div>
+            {!isMobile && <span aria-hidden="true" style={{ width: 1, height: 18, background: S.border }} />}
+            <InstagramFooterLink />
+          </div>
         </div>
         </SectionFX>
       </div>
