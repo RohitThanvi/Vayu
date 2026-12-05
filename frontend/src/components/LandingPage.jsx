@@ -58,6 +58,19 @@ const TIER_DETAILS = {
   full: ['Every Business panel', 'Every Agri panel', 'Every Remote Sensing tool', 'Nothing hidden or gated'],
 };
 
+// Per-tier identity for the landing-page Tiers cards only (the picker modal
+// keeps the shared gold look). Each entry: main accent (label, bullets, hover
+// border, button hover), a rgb triplet of the same colour for translucent
+// washes, and an optional second colour for the top-edge gradient.
+// Business = maritime blue + muted gold, Agri = earth green,
+// Remote Sensing = satellite cyan, Full Terminal = gold.
+const TIER_ACCENTS = {
+  business:       { main: '#6f9fd1', rgb: '111,159,209', second: '#c9a86a' },
+  agri:           { main: '#8fbf6a', rgb: '143,191,106', second: '#8fbf6a' },
+  remote_sensing: { main: '#5fd4e6', rgb: '95,212,230',  second: '#5fd4e6' },
+  full:           { main: '#f5d98a', rgb: '245,217,138', second: '#c9a86a' },
+};
+
 const STATS = [
   { n: '9+', label: 'Fixed satellite analysis metrics', icon: 'M4 17l5-5 3 3 6-8M4 17V7M4 17h16' },
   { n: '10+', label: 'Live data sources fused into one feed', icon: 'M4 6a8 3 0 0016 0 8 3 0 00-16 0zM4 6v6a8 3 0 0016 0V6M4 12v6a8 3 0 0016 0v-6' },
@@ -124,8 +137,14 @@ const GlobalStyle = () => (
     .vayu-cta-secondary:hover { border-color: #c9a86a; color: #f5d98a; }
     .vayu-stat-card { transition: border-color 0.25s ease, transform 0.25s ease; }
     .vayu-stat-card:hover { border-color: #c9a86a55; transform: translateY(-3px); }
-    .vayu-tier-card { transition: border-color 0.2s ease, transform 0.2s ease; }
-    .vayu-tier-card:hover { border-color: #c9a86a66; transform: translateY(-3px); }
+    .vayu-tier-card { transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease; position: relative; overflow: hidden; }
+    .vayu-tier-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--tier-main), var(--tier-second));
+    }
+    .vayu-tier-card:hover { border-color: rgba(var(--tier-rgb), 0.55) !important; transform: translateY(-3px); box-shadow: 0 14px 34px rgba(0,0,0,0.45), 0 2px 14px rgba(var(--tier-rgb), 0.14); }
+    .vayu-tier-card .vayu-tier-enter { transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease; }
+    .vayu-tier-card .vayu-tier-enter:hover { border-color: var(--tier-main); color: var(--tier-main); background: rgba(var(--tier-rgb), 0.08); }
     .vayu-founder-links a { transition: border-color 0.2s ease, color 0.2s ease; }
     .vayu-founder-links a:hover { border-color: #c9a86a; color: #f5d98a; }
     .vayu-pfp-img { transition: transform 0.4s cubic-bezier(0.16,1,0.3,1), box-shadow 0.4s ease, filter 0.4s ease; }
@@ -1067,24 +1086,35 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(260px, 1fr))', gap: isMobile ? 16 : 20 }}>
             {SERVICE_OPTIONS.map((opt, i) => (
               <Reveal key={opt.id} delay={i * 0.1} variant="scale" root={scrollContainerRef.current}>
-                <div className="vayu-tier-card" style={{ background: S.surface2, border: `1px solid ${opt.id === 'full' ? S.goldDim : S.border}`, borderRadius: 10, padding: '22px 20px', height: '100%', display: 'flex', flexDirection: 'column' }}>
-                  <Icon path={opt.icon} size={24} />
-                  <div style={{ fontFamily: S.mono, fontSize: 15, color: S.goldBright, marginTop: 14, marginBottom: 4, letterSpacing: 0.3 }}>{opt.label}</div>
+                {(() => {
+                  const t = TIER_ACCENTS[opt.id] || { main: S.gold, rgb: '201,168,106', second: S.gold };
+                  return (
+                <div className="vayu-tier-card" data-tier={opt.id} style={{
+                  '--tier-main': t.main, '--tier-rgb': t.rgb, '--tier-second': t.second,
+                  background: `linear-gradient(180deg, rgba(${t.rgb},0.07) 0%, rgba(${t.rgb},0) 46%), ${S.surface2}`,
+                  border: `1px solid ${opt.id === 'full' ? S.goldDim : S.border}`, borderRadius: 10, padding: '25px 20px 22px', height: '100%', display: 'flex', flexDirection: 'column',
+                }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `rgba(${t.rgb},0.12)`, border: `1px solid rgba(${t.rgb},0.35)` }}>
+                    <Icon path={opt.icon} size={22} color={t.main} />
+                  </div>
+                  <div style={{ fontFamily: S.mono, fontSize: 15, color: t.main, marginTop: 14, marginBottom: 4, letterSpacing: 0.3 }}>{opt.label}</div>
                   <div style={{ fontFamily: S.mono, fontSize: 10.5, color: S.text3, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 14 }}>{opt.tagline}</div>
                   <ul style={{ margin: 0, padding: 0, listStyle: 'none', marginBottom: 20, flex: 1 }}>
                     {(TIER_DETAILS[opt.id] || []).map((line) => (
                       <li key={line} style={{ fontFamily: S.mono, fontSize: 11.5, color: S.text2, lineHeight: 1.9, paddingLeft: 16, position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: 0, color: S.gold }}>&#8226;</span>{line}
+                        <span style={{ position: 'absolute', left: 0, color: t.main }}>&#8226;</span>{line}
                       </li>
                     ))}
                   </ul>
-                  <button onClick={() => onSelectTier(opt.id)} className="vayu-cta-secondary" style={{
+                  <button onClick={() => onSelectTier(opt.id)} className="vayu-tier-enter" style={{
                     padding: '10px 16px', fontFamily: S.mono, fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase',
                     background: 'rgba(22,31,51,0.7)', border: `1px solid ${S.borderLight}`, borderRadius: 4, color: S.text, cursor: 'pointer', width: '100%',
                   }}>
                     Enter as {opt.label}
                   </button>
                 </div>
+                  );
+                })()}
               </Reveal>
             ))}
           </div>
