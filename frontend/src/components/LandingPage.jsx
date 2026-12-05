@@ -27,7 +27,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useIsMobile } from '../hooks/useIsMobile';
 import HeroEarth from './HeroEarth';
-import InstagramShowcase, { InstagramFooterLink } from './InstagramShowcase';
+import InstagramShowcase, { SocialFooterLinks } from './InstagramShowcase';
 
 // Account system (signup/login/password-reset) is disabled for the MVP
 // tier-picker pivot — see banner comments below and in AppGate.jsx /
@@ -46,7 +46,7 @@ const S = {
   mono: "'JetBrains Mono','Courier New',monospace",
 };
 
-const SECTIONS = [['home', 'Home'], ['about', 'About'], ['tiers', 'Tiers'], ['founder', 'Developer'], ['contact', 'Contact']];
+const SECTIONS = [['home', 'Home'], ['about', 'About'], ['tiers', 'Tiers'], ['social', 'Social'], ['founder', 'Developer'], ['contact', 'Contact']];
 
 // Short feature bullets per tier, for the new landing-page Tiers section
 // (SERVICE_OPTIONS itself stays as-is — still used by TierPickerModal —
@@ -781,17 +781,29 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
     setMobileMenuOpen(false);
   }, []);
 
+  // Nav highlight = the last section whose top has passed a line 30% down the scroll container (at the very bottom: the last section). This replaces an
+  // IntersectionObserver ("last section to reach 40% visible wins"), which mis-highlighted whenever two short sections were on screen together: with Social
+  // at the top, Developer below it was 48% visible and took the highlight.
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) setActiveSection(entry.target.dataset.section);
-        });
-      },
-      { root: scrollContainerRef.current, threshold: 0.4 }
-    );
-    Object.values(sectionRefs.current).forEach(el => el && observer.observe(el));
-    return () => observer.disconnect();
+    const container = scrollContainerRef.current;
+    if (!container) return undefined;
+    let raf = 0;
+    const pick = () => {
+      raf = 0;
+      const ids = SECTIONS.map(([id]) => id);
+      const line = container.getBoundingClientRect().top + container.clientHeight * 0.3;
+      let current = ids[0];
+      for (const id of ids) {
+        const el = sectionRefs.current[id];
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      if (container.scrollTop > 0 && container.scrollTop + container.clientHeight >= container.scrollHeight - 2) current = ids[ids.length - 1];
+      setActiveSection(current);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(pick); };
+    container.addEventListener('scroll', onScroll, { passive: true });
+    pick();
+    return () => { container.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
   }, []);
 
   useEffect(() => {
@@ -1122,10 +1134,10 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
         </SectionFX>
       </div>
 
-      {/* Instagram — latest post, deliberately ABOVE the Developer section. Same container (maxWidth 1200), same section padding and the same eyebrow/title
-          styles as its neighbours so the left edge of the copy and the right edge of the card line up with the Tiers grid. It is not registered in sectionRefs,
-          so the nav's active-link observer ignores it (there is no nav entry for it) and keeps the previous highlight. */}
-      <div data-section="instagram" style={{ position: 'relative', overflow: 'hidden', padding: isMobile ? '60px 20px' : '100px 28px', borderTop: `1px solid ${S.border}` }}>
+      {/* Social — Instagram's latest post and earlier posts, plus any extra accounts from src/data/social.json. Deliberately ABOVE the Developer section; same
+          container (maxWidth 1200), section padding and eyebrow/title styles as its neighbours. Registered in sectionRefs so the "Social" nav link scrolls
+          here and highlights while it is on screen. */}
+      <div ref={el => sectionRefs.current.social = el} data-section="social" style={{ position: 'relative', overflow: 'hidden', padding: isMobile ? '60px 20px' : '100px 28px', borderTop: `1px solid ${S.border}` }}>
         <SectionFX variant="unfurl" root={scrollContainerRef.current}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <Reveal root={scrollContainerRef.current}>
@@ -1203,7 +1215,7 @@ export default function LandingPage({ apiUrl, onSelectTier }) {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
             <div style={{ fontFamily: S.mono, fontSize: 11, letterSpacing: 1, color: S.text4 }}>VAYU — Geospatial &amp; Business Intelligence</div>
             {!isMobile && <span aria-hidden="true" style={{ width: 1, height: 18, background: S.border }} />}
-            <InstagramFooterLink />
+            <SocialFooterLinks />
           </div>
         </div>
         </SectionFX>

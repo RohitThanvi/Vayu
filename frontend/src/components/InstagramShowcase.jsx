@@ -11,6 +11,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import igData from '../data/instagram.json';
+import socialData from '../data/social.json';
 
 // Same palette as LandingPage's S object (not imported: LandingPage imports this file).
 const GOLD = '#c9a86a';
@@ -44,6 +45,60 @@ export function InstagramGlyph({ size = 20, color = 'currentColor', brand = fals
       <circle cx="12" cy="12" r="4.1" stroke={paint} strokeWidth="1.8" />
       <circle cx="17.35" cy="6.65" r="1.1" fill={paint} />
     </svg>
+  );
+}
+
+// ---- Other platforms (plug and play) ---------------------------------------------------------------------------------------------------------------
+// Add an entry to src/data/social.json -> accounts ({ platform, handle, url }) and it shows up in the Social section and as a footer icon. Only the X
+// glyph is drawn; any other platform gets a neutral link glyph with its name, so nothing breaks for a platform that has no icon here yet.
+const X_PATH = 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z';
+const PLATFORM_ALIASES = { twitter: 'x' };
+const PLATFORM_LABELS = { x: 'X', linkedin: 'LinkedIn', github: 'GitHub', youtube: 'YouTube', facebook: 'Facebook', threads: 'Threads', telegram: 'Telegram' };
+
+/** Valid, de-duplicated non-Instagram accounts from social.json. https links only; Instagram is configured in instagram.json, so it is skipped here. */
+export function socialAccounts(data = socialData) {
+  const seen = new Set();
+  return (Array.isArray(data && data.accounts) ? data.accounts : []).flatMap((a) => {
+    const raw = String((a && a.platform) || '').trim().toLowerCase();
+    const platform = PLATFORM_ALIASES[raw] || raw;
+    const url = String((a && a.url) || '').trim();
+    if (!platform || platform === 'instagram' || !/^https:\/\/[^\s]+$/.test(url) || seen.has(url)) return [];
+    seen.add(url);
+    const label = PLATFORM_LABELS[platform] || platform.charAt(0).toUpperCase() + platform.slice(1);
+    const handle = String((a && a.handle) || '').replace(/^@/, '').trim();
+    return [{ platform, label, handle, url, name: handle ? `${label} @${handle}` : label }];
+  });
+}
+
+export function SocialGlyph({ platform, size = 18, color = 'currentColor' }) {
+  if (platform === 'x') return <svg width={size} height={size} viewBox="0 0 24 24" fill={color} aria-hidden="true" focusable="false" style={{ display: 'block' }}><path d={X_PATH} /></svg>;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ display: 'block' }}>
+      <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+    </svg>
+  );
+}
+
+const POST_URL_RE = /^https:\/\/www\.instagram\.com\/(p|reel|tv)\/[A-Za-z0-9_-]+\/?$/;
+/** Up to three earlier posts (newest first as listed in the file), skipping malformed entries and the featured post itself. */
+export function earlierPosts(data = igData) {
+  const latest = data && data.latestPost && data.latestPost.url;
+  return (Array.isArray(data && data.earlierPosts) ? data.earlierPosts : [])
+    .filter((p) => p && POST_URL_RE.test(String(p.url || '')) && String(p.image || '').startsWith('/instagram/') && p.url !== latest)
+    .slice(0, 3);
+}
+
+/** Footer icons: Instagram (as before) followed by one quiet circle per extra account from social.json. */
+export function SocialFooterLinks({ data = igData, social = socialData, size = 17 }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+      <InstagramFooterLink data={data} size={size} />
+      {socialAccounts(social).map((a) => (
+        <a key={a.url} className="vayu-igf" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={`Vayu on ${a.name}, opens in a new tab`} title={a.name}>
+          <span><SocialGlyph platform={a.platform} size={size} /></span>
+        </a>
+      ))}
+    </span>
   );
 }
 
@@ -167,7 +222,27 @@ const CSS = `
   @keyframes vayu-ig-pulse { 0% { box-shadow: 0 0 0 0 rgba(245,217,138,.6); } 70%, 100% { box-shadow: 0 0 0 8px rgba(245,217,138,0); } }
   @keyframes vayu-ig-foil { 0%, 100% { background-position: 0% 0; } 50% { background-position: 100% 0; } }
 
+  .vayu-ig-sub { display: flex; align-items: center; gap: 12px; font-family: ${MONO}; font-size: 11px; letter-spacing: 2.4px; text-transform: uppercase; color: ${GOLD}; margin-bottom: 12px; }
+  .vayu-ig-sub::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(201,168,106,.35), transparent); }
+  .vayu-ig-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .vayu-ig-row { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; background: rgba(22,31,51,0.55); color: #fff; text-decoration: none;
+    transition: border-color .25s ease, background .25s ease, transform .25s ease; }
+  .vayu-ig-row:hover, .vayu-ig-row:focus-visible { border-color: rgba(201,168,106,.55); background: rgba(22,31,51,.85); transform: translateX(3px); }
+  .vayu-ig-row:focus-visible, .vayu-ig-chip:focus-visible { outline: 2px solid ${GOLD_BRIGHT}; outline-offset: 3px; }
+  .vayu-ig-thumb { flex: none; width: 56px; aspect-ratio: 4 / 5; border-radius: 5px; overflow: hidden; border: 1px solid rgba(201,168,106,.35); background: #111b30; }
+  .vayu-ig-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vayu-ig-rowtext { min-width: 0; flex: 1; display: grid; gap: 3px; font-family: ${MONO}; }
+  .vayu-ig-rowmeta { font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase; color: ${GOLD}; }
+  .vayu-ig-rowtitle { font-size: 12.5px; letter-spacing: .5px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vayu-ig-rowbody { font-size: 11.5px; line-height: 1.6; color: rgba(255,255,255,0.68); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .vayu-ig-rowarrow { flex: none; color: ${GOLD_BRIGHT}; opacity: .8; transition: transform .25s ease; }
+  .vayu-ig-row:hover .vayu-ig-rowarrow { transform: translateX(3px); }
+  .vayu-ig-chip { display: inline-flex; align-items: center; gap: 9px; padding: 10px 16px; border: 1px solid rgba(201,168,106,.38); border-radius: 999px; background: rgba(22,31,51,0.55); color: rgba(255,255,255,0.86);
+    font-family: ${MONO}; font-size: 12px; letter-spacing: .8px; text-decoration: none; transition: border-color .25s ease, color .25s ease, transform .25s ease; }
+  .vayu-ig-chip:hover { border-color: ${GOLD}; color: #fff; transform: translateY(-2px); }
+
   @media (prefers-reduced-motion: reduce) {
+    .vayu-ig .vayu-ig-row:hover, .vayu-ig .vayu-ig-chip:hover, .vayu-ig .vayu-ig-row:hover .vayu-ig-rowarrow { transform: none !important; }
     .vayu-ig *, .vayu-ig *::before { animation: none !important; transition: none !important; }
     .vayu-ig .vayu-ig-img, .vayu-ig .vayu-ig-art { clip-path: none !important; }
     .vayu-ig .vayu-ig-frame { transform: none !important; }
@@ -180,10 +255,13 @@ function formatDate(iso) {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export default function InstagramShowcase({ isMobile = false, root = null, data = igData }) {
+export default function InstagramShowcase({ isMobile = false, root = null, data = igData, social = socialData }) {
   const { handle, profileUrl, latestPost } = data;
   const configured = !!(latestPost && latestPost.url && latestPost.image);
   const [imgOk, setImgOk] = useState(true);
+  const [failedThumbs, setFailedThumbs] = useState({});
+  const earlier = earlierPosts(data).filter((p) => !failedThumbs[p.url]);
+  const accounts = socialAccounts(social);
   const showPost = configured && imgOk;
   const href = showPost ? latestPost.url : profileUrl;
   const date = showPost ? formatDate(latestPost.date) : null;
@@ -239,7 +317,7 @@ export default function InstagramShowcase({ isMobile = false, root = null, data 
       <style>{CSS}</style>
 
       <div className="vayu-ig-copy" style={{ minWidth: 0 }}>
-        <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 3, color: GOLD, textTransform: 'uppercase', marginBottom: 8 }}>Instagram</div>
+        <div style={{ fontFamily: MONO, fontSize: 12, letterSpacing: 3, color: GOLD, textTransform: 'uppercase', marginBottom: 8 }}>Social</div>
         <h2 id="vayu-ig-title" style={{ fontFamily: 'Georgia, serif', fontWeight: 400, fontSize: isMobile ? 24 : 30, color: '#fff', margin: '0 0 18px', lineHeight: 1.25 }}>
           Latest from <span className="vayu-ig-foil">@{handle}</span>
         </h2>
@@ -262,6 +340,47 @@ export default function InstagramShowcase({ isMobile = false, root = null, data 
             </a>
           )}
         </div>
+
+        {earlier.length > 0 && (
+          <div className="vayu-ig-earlier" style={{ marginTop: 38, maxWidth: 520 }}>
+            <div className="vayu-ig-sub">Earlier posts</div>
+            <ul className="vayu-ig-list">
+              {earlier.map((p) => {
+                const parts = String(p.caption || '').split(/\n+/).map((t) => t.trim()).filter((t) => t && !t.startsWith('#'));
+                const title = parts[0] || 'Instagram post';
+                const body = parts[1] || '';
+                const when = formatDate(p.date);
+                return (
+                  <li key={p.url}>
+                    <a className="vayu-ig-row" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={`Open earlier Instagram post: ${title} (opens in a new tab)`}>
+                      <span className="vayu-ig-thumb"><img src={p.image} alt="" width="56" height="70" loading="lazy" decoding="async" onError={() => setFailedThumbs((f) => ({ ...f, [p.url]: true }))} /></span>
+                      <span className="vayu-ig-rowtext">
+                        {when && <span className="vayu-ig-rowmeta">{when}</span>}
+                        <span className="vayu-ig-rowtitle">{title}</span>
+                        {body && <span className="vayu-ig-rowbody">{body}</span>}
+                      </span>
+                      <svg className="vayu-ig-rowarrow" width="16" height="10" viewBox="0 0 16 10" fill="none" aria-hidden="true"><path d="M1 5h13M10 1l4 4-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {accounts.length > 0 && (
+          <div className="vayu-ig-also" style={{ marginTop: 34, maxWidth: 520 }}>
+            <div className="vayu-ig-sub">Also find us on</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              {accounts.map((a) => (
+                <a key={a.url} className="vayu-ig-chip" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={`${a.name}, opens in a new tab`}>
+                  <SocialGlyph platform={a.platform} size={16} />
+                  <span>{a.handle ? `${a.label} \u00b7 @${a.handle}` : a.label}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div style={{ justifySelf: isMobile ? 'center' : 'end', width: isMobile ? 'min(100%, 380px)' : 380 }}>

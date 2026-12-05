@@ -1,6 +1,6 @@
 # Instagram section (landing page)
 
-Shows the latest Instagram post as a portrait (4:5) card between **Tiers** and **Developer**, and puts the standard Instagram icon in the footer.
+Shows the latest Instagram post as a portrait (4:5) card in the **Social** section (navbar link "Social", between **Tiers** and **Developer**), lists earlier posts beside it, and puts the standard Instagram icon in the footer. Other accounts and the post-rotation steps are in `docs/SOCIAL_SECTION.md`.
 Code: `frontend/src/components/InstagramShowcase.jsx` · data: `frontend/src/data/instagram.json` · images: `frontend/public/instagram/`.
 
 ## Update the latest post (about two minutes)
