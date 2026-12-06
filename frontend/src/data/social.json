@@ -1,10 +1,15 @@
 {
-  "_howto": "To add another account (X/Twitter, LinkedIn, GitHub, YouTube...), append {\"platform\": \"x\", \"handle\": \"yourhandle\", \"url\": \"https://x.com/yourhandle\"} to accounts. It appears in the Social section and as a footer icon. Instagram lives in instagram.json. See docs/SOCIAL_SECTION.md.",
+  "_howto": "To add another account (LinkedIn, GitHub, YouTube...), append {\"platform\": \"linkedin\", \"handle\": \"yourhandle\", \"url\": \"https://...\"} to accounts; it appears under 'Also find us on' and as a footer icon. The X entry is special: it also drives the X side of the Social section (latestPost, earlierPosts). Instagram lives in instagram.json. See docs/SOCIAL_SECTION.md.",
   "accounts": [
     {
       "platform": "x",
       "handle": "Vayu_GIS",
-      "url": "https://x.com/Vayu_GIS"
+      "url": "https://x.com/Vayu_GIS",
+      "latestPost": {
+        "sameAsInstagram": true,
+        "url": ""
+      },
+      "earlierPosts": []
     }
   ]
 }
