@@ -18,7 +18,8 @@ const mouse = (type, x, y) => new window.MouseEvent(type, { bubbles: true, cance
 
 export function register() {
   test('Instagram: the default (no post configured) shows a branded Follow card, never a broken image', async () => {
-    const { container } = await mount(<InstagramShowcase data={{ ...POST, latestPost: { url: '', image: '', caption: '', date: '' } }} />);
+    // social={{ accounts: [] }}: this test is about Instagram's own links; extra platforms (e.g. X in social.json) legitimately link elsewhere
+    const { container } = await mount(<InstagramShowcase data={{ ...POST, latestPost: { url: '', image: '', caption: '', date: '' } }} social={{ accounts: [] }} />);
     eq(q(container, '.vayu-ig').dataset.igMode, 'follow');
     ok(!q(container, '.vayu-ig-img'), 'no photo element');
     ok(q(container, '.vayu-ig-medallion'), 'branded medallion shown instead');
