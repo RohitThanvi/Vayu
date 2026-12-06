@@ -147,11 +147,12 @@ export function register() {
       ok(image.startsWith('/instagram/') && fs.existsSync(path.join(root(), 'public', image)), `image file exists under public${image}`);
     }
     if (date) ok(!Number.isNaN(new Date(date).getTime()), 'date parses');
+    const seen = new Set([url]);
     for (const p of igData.earlierPosts || []) {
       ok(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/[A-Za-z0-9_-]+\/?$/.test(p.url), `earlier post url is clean: ${p.url}`);
-      ok(p.image.startsWith('/instagram/') && fs.existsSync(path.join(root(), 'public', p.image)), `earlier post image exists: ${p.image}`);
+      ok(!seen.has(p.url), `an earlier post is listed once and is not the featured post: ${p.url}`); seen.add(p.url);
+      if (p.image) ok(p.image.startsWith('/instagram/') && fs.existsSync(path.join(root(), 'public', p.image)), `earlier post image exists: ${p.image}`);
       if (p.date) ok(!Number.isNaN(new Date(p.date).getTime()), 'earlier post date parses');
-      ok(p.url !== url, 'an earlier post is not also the featured post');
     }
     eq(socialAccounts(socialJson).length, (socialJson.accounts || []).length, 'every entry in social.json is valid (https url, not instagram, no duplicates)');
     const rawX = (socialJson.accounts || []).find((a) => a.platform === 'x' || a.platform === 'twitter');
@@ -160,8 +161,10 @@ export function register() {
       ok(!lp.url || /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+\/?$/.test(lp.url), 'X latest post url is a status link, or empty until it is posted');
       ok(!lp.sameAsInstagram || (igData.latestPost.image && feed.latest.image), 'sameAsInstagram needs an Instagram post to copy from');
       if (feed.latest.image) ok(fs.existsSync(path.join(root(), 'public', feed.latest.image)), `X latest image exists: ${feed.latest.image}`);
-      eq(feed.earlier.length, Math.min((rawX.earlierPosts || []).length, 4), 'every X earlier post is valid (status url, local image) and none is silently dropped');
-      for (const p of feed.earlier) ok(fs.existsSync(path.join(root(), 'public', p.image)), `X earlier image exists: ${p.image}`);
+      const rawEarlier = rawX.earlierPosts || [];
+      eq(feed.earlier.length, Math.min(rawEarlier.length, 2), 'every X earlier post that can be shown is valid (status url, local image if any); none is silently dropped');
+      eq(new Set(rawEarlier.map((p) => p.url)).size, rawEarlier.length, 'no X post is listed twice');
+      for (const p of feed.earlier) if (p.image) ok(fs.existsSync(path.join(root(), 'public', p.image)), `X earlier image exists: ${p.image}`);
     }
   });
 
@@ -231,12 +234,12 @@ export function register() {
     eq(qa(container, '.vayu-col').map((c) => c.className.replace('vayu-col ', '')), ['vayu-a-xcard', 'vayu-a-xpile', 'vayu-a-icard', 'vayu-a-ipile']);
     eq(q(container, '.vayu-social-grid').dataset.x, 'true');
     const css = q(container, 'style').textContent;
-    has(css, 'grid-template-areas: "xcard xpile head ipile icard"');
+    has(css, 'grid-template-areas: "xhead xhead head ihead ihead" "xcard xpile head ipile icard"');
     has(css, '.vayu-pile[data-side="left"] .vayu-pile-list li + li { margin-left: -32%; }'); has(css, '.vayu-pile[data-side="right"] .vayu-pile-list li + li { margin-right: -32%; }');   // mirrored cascade
     has(css, '@media (max-width: 1040px)'); has(css, '@media (max-width: 640px)');   // folds to two columns, then one
     const ig = await mount(<InstagramShowcase data={POST} social={NONE} />);
     eq(qa(ig.container, '.vayu-ig').map((c) => c.dataset.platform), ['instagram']); eq(q(ig.container, '.vayu-social-grid').dataset.x, 'false');
-    has(q(ig.container, 'style').textContent, 'grid-template-areas: "head ipile icard"');
+    has(q(ig.container, 'style').textContent, 'grid-template-areas: "head ihead ihead" "head ipile icard"');
   });
 
   test('Social X card: shows the same image and caption as Instagram, links to the profile until the status URL is set, then to the post', async () => {
@@ -267,64 +270,112 @@ export function register() {
     eq(q(none.container, '.vayu-ig[data-platform="x"]').dataset.igMode, 'follow', 'sameAsInstagram with no Instagram post: nothing to copy');
   });
 
-  test('Social X feed: earlier X posts need a status URL and a local image; the featured post and extras beyond four are dropped; the handle falls back to the URL', async () => {
+  test('Social X feed: earlier X posts need a status URL (an image is optional but must be local); the featured post is dropped and only the newest two are kept; the handle falls back to the URL', async () => {
     const mk = (id, extra = {}) => ({ url: `https://x.com/Vayu_GIS/status/${id}`, image: '/instagram/e.jpg', caption: `Post ${id}`, date: '2026-12-01', ...extra });
     const feed = xFeed(XSOC({ latestPost: { sameAsInstagram: true, url: 'https://x.com/Vayu_GIS/status/9' }, earlierPosts: [
-      mk(1), mk(2, { url: 'https://twitter.com/Vayu_GIS/status/2' }), mk(3, { url: 'https://x.com/Vayu_GIS' }), mk(4, { image: 'https://evil.example/e.jpg' }), mk(5, { url: 'https://x.com/Vayu_GIS/status/9' }),
-      mk(6), mk(7), mk(8), mk(10)] }), POST);
-    eq(feed.earlier.map((p) => p.caption), ['Post 1', 'Post 2', 'Post 6', 'Post 7'], 'bad url, remote image and the featured post are dropped, then capped at four');
+      mk(3, { url: 'https://x.com/Vayu_GIS' }), mk(4, { image: 'https://evil.example/e.jpg' }), mk(5, { url: 'https://x.com/Vayu_GIS/status/9' }),
+      mk(1), mk(2, { url: 'https://twitter.com/Vayu_GIS/status/2', image: undefined }), mk(6)] }), POST);
+    eq(feed.earlier.map((p) => p.caption), ['Post 1', 'Post 2'], 'bad url, remote image and the featured post are dropped; image-less posts stay; capped at two');
     eq(xFeed(NONE, POST), null, 'no X account, no X side');
     eq(xFeed({ accounts: [{ platform: 'twitter', url: 'https://x.com/SomeOne' }] }, POST).handle, 'SomeOne');
     eq(xFeed(XSOC(), POST).latest.caption, POST.latestPost.caption, 'sameAsInstagram copies the caption');
-    const { container } = await mount(<InstagramShowcase data={POST} social={XSOC({ earlierPosts: [mk(1), mk(2)] })} />);
-    eq(qa(q(container, '.vayu-pile[data-platform="x"]'), 'a.vayu-pile-card').map((a) => a.getAttribute('href')), ['https://x.com/Vayu_GIS/status/1', 'https://x.com/Vayu_GIS/status/2']);
-    has(text(container), 'Earlier on X');
+    const { container } = await mount(<InstagramShowcase data={POST} social={XSOC({ earlierPosts: [{ url: 'https://x.com/Vayu_GIS/status/2' }, { url: 'https://x.com/Vayu_GIS/status/1' }] })} />);
+    eq(qa(q(container, '.vayu-pile[data-platform="x"]'), 'a.vayu-pile-card').map((a) => a.getAttribute('href')), ['https://x.com/Vayu_GIS/status/2', 'https://x.com/Vayu_GIS/status/1']);
   });
 
-  test('Social: earlier posts form a pile of small linked cards, newest first; malformed ones, the featured post and extras beyond four are dropped', async () => {
+  test('Social: only the newest two previous posts are real, linked cards; older ones stay in the file; malformed ones and the featured post are skipped', async () => {
     const mk = (code, extra = {}) => ({ url: `https://www.instagram.com/p/${code}/`, image: '/instagram/x.jpg', caption: `TITLE ${code}\n\nBody for ${code}.\n\n#tag`, date: '2026-11-20', ...extra });
-    const data = { ...POST, earlierPosts: [mk('AAA'), mk('BBB', { caption: 'TITLE BBB\n#only #hashtags' }), { ...mk('CCC'), url: 'http://www.instagram.com/p/CCC/' }, mk('DDD', { url: POST.latestPost.url }), mk('EEE', { caption: '#just #tags' }), mk('FFF'), mk('GGG'), mk('HHH')] };
-    eq(earlierPosts(data).map((p) => p.url.split('/')[4]), ['AAA', 'BBB', 'EEE', 'FFF'], 'http, featured-duplicate and anything past four are dropped');
+    const data = { ...POST, earlierPosts: [{ ...mk('CCC'), url: 'http://www.instagram.com/p/CCC/' }, mk('DDD', { url: POST.latestPost.url }), mk('AAA'), mk('BBB', { caption: 'TITLE BBB\n#only #hashtags' }), mk('EEE'), mk('FFF')] };
+    eq(earlierPosts(data).map((p) => p.url.split('/')[4]), ['AAA', 'BBB'], 'http and featured-duplicate skipped, then the newest two');
+    eq(earlierPosts(data, 4).map((p) => p.url.split('/')[4]), ['AAA', 'BBB', 'EEE', 'FFF'], 'the limit is a parameter; the rest of the list is kept, not discarded');
     const { container } = await mount(<InstagramShowcase data={data} social={NONE} />);
     const cards = qa(container, 'a.vayu-pile-card');
-    eq(cards.map((c) => c.getAttribute('href')), ['AAA', 'BBB', 'EEE', 'FFF'].map((c) => `https://www.instagram.com/p/${c}/`));
+    eq(cards.map((c) => c.getAttribute('href')), ['AAA', 'BBB'].map((c) => `https://www.instagram.com/p/${c}/`));
     ok(cards.every((r) => r.target === '_blank' && /noopener/.test(r.rel) && /noreferrer/.test(r.rel)), 'external, noopener noreferrer');
     has(cards[0].getAttribute('aria-label'), 'TITLE AAA'); has(cards[0].getAttribute('aria-label'), '2026'); eq(cards[0].title, 'TITLE AAA');
-    has(cards[2].getAttribute('aria-label'), 'Instagram post');   // a hashtag-only caption falls back to a neutral name
-    eq(q(cards[0], 'img').getAttribute('alt'), '', 'thumbnails are decorative; the link carries the accessible name');
-    eq(qa(container, 'li.vayu-pile-slot').length, 0, 'four real cards, no empty slots');
-    eq(qa(container, '.vayu-pile-list > li').map((li) => li.style.zIndex), ['4', '3', '2', '1'], 'newest on top, nearest the card');
-    has(text(container), 'Earlier on Instagram');
+    has(cards[1].getAttribute('aria-label'), 'TITLE BBB');
+    eq(q(cards[0], 'img.vayu-pile-thumb').getAttribute('alt'), '', 'thumbnails are decorative; the link carries the accessible name');
+    eq(qa(container, '.vayu-pile-list > li').map((li) => li.style.zIndex), ['3', '2', '1'], 'newest on top, nearest the card');
+    has(text(container), 'Previous posts');
   });
 
-  test('Social piles are always three slots deep: missing posts are faint empty slots, "More soon" shows only for an empty pile, a broken thumbnail drops out', async () => {
-    const { container } = await mount(<InstagramShowcase data={POST} social={NONE} />);
-    eq(qa(container, 'a.vayu-pile-card').length, 0); eq(qa(container, 'li.vayu-pile-slot').length, 3);
-    ok(qa(container, 'li.vayu-pile-slot').every((li) => li.getAttribute('aria-hidden') === 'true'), 'empty slots are hidden from assistive tech');
-    eq(q(container, '.vayu-pile-note').style.visibility, 'visible'); has(text(container), 'More soon');
-    const two = { ...POST, earlierPosts: [
-      { url: 'https://www.instagram.com/p/AAA/', image: '/instagram/a.jpg', caption: 'A', date: '' },
-      { url: 'https://www.instagram.com/p/BBB/', image: '/instagram/b.jpg', caption: 'B', date: '' }] };
-    const m = await mount(<InstagramShowcase data={two} social={NONE} />);
-    eq(qa(m.container, 'a.vayu-pile-card').length, 2); eq(qa(m.container, 'li.vayu-pile-slot').length, 1);
-    const note = q(m.container, '.vayu-pile-note'); eq(note.style.visibility, 'hidden'); eq(note.getAttribute('aria-hidden'), 'true');
-    await act(async () => { q(qa(m.container, 'a.vayu-pile-card')[0], 'img').dispatchEvent(new window.Event('error')); });
-    eq(qa(m.container, 'a.vayu-pile-card').map((r) => r.getAttribute('href')), ['https://www.instagram.com/p/BBB/']); eq(qa(m.container, 'li.vayu-pile-slot').length, 2);
-    await act(async () => { q(m.container, 'a.vayu-pile-card img').dispatchEvent(new window.Event('error')); });
-    eq(qa(m.container, 'a.vayu-pile-card').length, 0); eq(q(m.container, '.vayu-pile-note').style.visibility, 'visible', 'an emptied pile says "More soon" again');
+  test('Social piles: a post without an image (or whose image fails) shows a branded tile that is still a link; the faint slots behind are decoration only', async () => {
+    const data = { ...POST, earlierPosts: [
+      { url: 'https://www.instagram.com/reel/RRR/' }, { url: 'https://www.instagram.com/p/PPP/', image: '/instagram/b.jpg', caption: 'Has a picture' }] };
+    const { container } = await mount(<InstagramShowcase data={data} social={NONE} />);
+    let cards = qa(container, 'a.vayu-pile-card');
+    eq(cards.length, 2); ok(q(cards[0], '.vayu-pile-tile') && !q(cards[0], 'img.vayu-pile-thumb'), 'no image: tile');
+    has(text(cards[0]), 'Reel'); has(cards[0].getAttribute('aria-label'), 'Instagram reel');
+    ok(q(cards[1], 'img.vayu-pile-thumb') && !q(cards[1], '.vayu-pile-tile'), 'image: thumbnail');
+    const slots = qa(container, 'li.vayu-pile-slot');
+    eq(slots.length, 1, 'padded to three cards'); ok(slots.every((li) => li.getAttribute('aria-hidden') === 'true' && !q(li, 'a') && !q(li, 'button')), 'slots are not links and are hidden from assistive tech');
+    await act(async () => { q(cards[1], 'img.vayu-pile-thumb').dispatchEvent(new window.Event('error')); });
+    cards = qa(container, 'a.vayu-pile-card');
+    eq(cards.length, 2, 'a broken image does not remove the link'); ok(q(cards[1], '.vayu-pile-tile'), 'it falls back to the tile'); eq(cards[1].getAttribute('href'), 'https://www.instagram.com/p/PPP/');
+    const none = await mount(<InstagramShowcase data={POST} social={NONE} />);
+    eq(qa(none.container, 'a.vayu-pile-card').length, 0); eq(qa(none.container, 'li.vayu-pile-slot').length, 3, 'an empty pile is three faint slots');
+    lacks(text(none.container), 'More soon');
+    const xt = await mount(<InstagramShowcase data={POST} social={XSOC({ earlierPosts: [{ url: 'https://x.com/Vayu_GIS/status/7' }] })} />);
+    has(text(q(xt.container, '.vayu-pile[data-platform="x"] a.vayu-pile-card')), 'Post'); has(q(xt.container, '.vayu-pile[data-platform="x"] a.vayu-pile-card').getAttribute('aria-label'), 'X post');
   });
 
-  test('Social heading: "What\u2019s new" over a decorative haze (two noise layers, unique filter ids, hidden from assistive tech), paused off screen and under reduced motion', async () => {
+  test('Social halves are titled Twitter and Instagram (with their handles) and look different: X is squared with brackets, dot grid and scan line; Instagram is rounder with bokeh and a sheen', async () => {
+    const { container } = await mount(<InstagramShowcase data={POST} social={XSOC()} />);
+    eq(qa(container, 'h3.vayu-phead').map((h) => [h.dataset.platform, h.dataset.side, text(q(h, '.vayu-phead-name')), text(q(h, '.vayu-phead-handle'))]), [['x', 'left', 'Twitter', '@Vayu_GIS'], ['instagram', 'right', 'Instagram', '@vayu_gis']]);
+    ok(q(container, 'h2').compareDocumentPosition(q(container, 'h3')) & 4, 'the main heading comes before the half titles in reading order');
+    const x = q(container, '.vayu-ig[data-platform="x"]'), ig = q(container, '.vayu-ig[data-platform="instagram"]');
+    ok(q(x, '.vayu-ig-scan') && q(x, '.vayu-ig-dots') && qa(x, '.vayu-ig-corner').length === 4, 'X: scan line, dot grid, four corner brackets');
+    ok(!q(x, '.vayu-ig-sheen') && !q(x, '.vayu-ig-bokeh'), 'X has no sheen or bokeh');
+    ok(q(ig, '.vayu-ig-sheen') && qa(ig, '.vayu-ig-bokeh i').length === 3, 'Instagram: sheen and three bokeh orbs');
+    ok(!q(ig, '.vayu-ig-scan') && !q(ig, '.vayu-ig-dots') && qa(ig, '.vayu-ig-corner').length === 0, 'Instagram has no scan line, dot grid or brackets');
+    const css = q(container, 'style').textContent;
+    has(css, '[data-platform="x"] { --pa: #6fb3d8'); has(css, '[data-platform="instagram"] { --pa: #e8895e');   // different accent sets
+    has(css, '.vayu-ig[data-platform="x"] .vayu-ig-ring { animation-duration: 17s; animation-direction: reverse; }');   // ring turns the other way
+    has(css, '.vayu-ig[data-platform="x"] .vayu-ig-frame { border-radius: 14px; }'); has(css, '.vayu-ig[data-platform="instagram"] .vayu-ig-frame { border-radius: 28px; }');
+    const ig2 = await mount(<InstagramShowcase data={POST} social={NONE} />);
+    eq(qa(ig2.container, 'h3.vayu-phead').length, 1, 'Instagram-only: one half title');
+  });
+
+  test('Social heading: "What\u2019s new" over a living haze (five noise layers with unique filter ids, hidden from assistive tech), paused off screen and under reduced motion', async () => {
     const m = await mount(<div><InstagramShowcase data={POST} social={NONE} /><InstagramShowcase data={POST} social={NONE} /></div>);
     eq(text(qa(m.container, 'h2')[0]), 'What\u2019s new'); eq(qa(m.container, 'h2')[0].id, 'vayu-ig-title');
     const cloud = qa(m.container, '.vayu-cloud')[0];
-    eq(cloud.getAttribute('aria-hidden'), 'true'); eq(qa(cloud, '.vayu-cloud-layer').length, 2); eq(qa(cloud, 'feTurbulence').length, 2);
+    eq(cloud.getAttribute('aria-hidden'), 'true'); eq(qa(cloud, '.vayu-cloud-layer').length, 5); eq(qa(cloud, 'feTurbulence').length, 5);
+    eq(new Set(qa(cloud, 'feTurbulence').map((f) => f.getAttribute('seed'))).size, 5, 'every layer has its own noise');
     const ids = qa(m.container, 'filter').map((f) => f.id);
-    eq(ids.length, 4); ok(new Set(ids).size === 4 && ids.every(Boolean), 'two instances never share a filter id');
+    eq(ids.length, 10); ok(new Set(ids).size === 10 && ids.every(Boolean), 'two instances never share a filter id');
     ok(qa(m.container, 'rect[filter]').every((r) => ids.includes(r.getAttribute('filter').replace(/^url\(#|\)$/g, ''))), 'every layer references its own filter');
     const css = q(m.container, 'style').textContent;
-    has(css, '.vayu-social[data-inview="false"] .vayu-cloud-layer { animation-play-state: paused; }');
+    has(css, '.vayu-social[data-inview="false"] .vayu-cloud-layer, .vayu-social[data-inview="false"] .vayu-cloud-glow { animation-play-state: paused; }');
     has(css, '.vayu-social *, .vayu-social *::before { animation: none !important; transition: none !important; }');
+    has(css, '.vayu-social .vayu-cloud-par { transform: none !important; }');
+    ok(/animation: vayu-cloud-a [^;]*infinite alternate, vayu-cloud-fadeA/.test(css) && /animation: vayu-cloud-b [^;]*vayu-cloud-fadeB/.test(css), 'the two gold layers cross-fade in opposite phase while drifting');
+    ok(/vayu-cloud-layer \{[^}]*mask-image: radial-gradient/.test(css), 'each layer fades to nothing at its own edge, so no box edges show');
+  });
+
+  test('Social haze leans towards the pointer (mouse only) and settles back; touch and reduced motion do nothing', async () => {
+    const { container } = await mount(<InstagramShowcase data={POST} social={NONE} />);
+    const sec = q(container, '.vayu-social'), cloud = q(container, '.vayu-cloud');
+    sec.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100 });
+    await act(async () => { sec.dispatchEvent(mouse('pointermove', 200, 0)); await new Promise((r) => setTimeout(r, 15)); });
+    eq([cloud.style.getPropertyValue('--cx'), cloud.style.getPropertyValue('--cy')], ['1.000', '-1.000'], 'right-top corner leans +1, -1');
+    await act(async () => { sec.dispatchEvent(mouse('pointermove', 100, 50)); await new Promise((r) => setTimeout(r, 15)); });
+    eq([cloud.style.getPropertyValue('--cx'), cloud.style.getPropertyValue('--cy')], ['0.000', '0.000']);
+    await act(async () => { sec.dispatchEvent(mouse('pointermove', 400, 400)); await new Promise((r) => setTimeout(r, 15)); });
+    eq(cloud.style.getPropertyValue('--cx'), '1.000', 'clamped to the range');
+    await act(async () => { sec.dispatchEvent(new window.MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body })); });
+    eq([cloud.style.getPropertyValue('--cx'), cloud.style.getPropertyValue('--cy')], ['0', '0'], 'leaving settles it back');
+    const touch = mouse('pointermove', 0, 0); Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+    await act(async () => { sec.dispatchEvent(touch); await new Promise((r) => setTimeout(r, 15)); });
+    eq(cloud.style.getPropertyValue('--cx'), '0', 'touch is ignored');
+    const prev = window.matchMedia; window.matchMedia = (q2) => ({ matches: /reduce/.test(q2), media: q2, addEventListener() {}, removeEventListener() {} });
+    try {
+      const m = await mount(<InstagramShowcase data={POST} social={NONE} />);
+      const s2 = q(m.container, '.vayu-social'), c2 = q(m.container, '.vayu-cloud');
+      s2.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
+      await act(async () => { s2.dispatchEvent(mouse('pointermove', 200, 0)); await new Promise((r) => setTimeout(r, 15)); });
+      eq(c2.style.getPropertyValue('--cx'), '', 'reduced motion: the haze never moves');
+    } finally { window.matchMedia = prev; }
   });
 
   test('Social: the section tracks whether it is on screen so the haze pauses while it is off screen', async () => {
