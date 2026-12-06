@@ -1,4 +1,10 @@
 {
   "_howto": "To add another account (X/Twitter, LinkedIn, GitHub, YouTube...), append {\"platform\": \"x\", \"handle\": \"yourhandle\", \"url\": \"https://x.com/yourhandle\"} to accounts. It appears in the Social section and as a footer icon. Instagram lives in instagram.json. See docs/SOCIAL_SECTION.md.",
-  "accounts": []
+  "accounts": [
+    {
+      "platform": "x",
+      "handle": "Vayu_GIS",
+      "url": "https://x.com/Vayu_GIS"
+    }
+  ]
 }
