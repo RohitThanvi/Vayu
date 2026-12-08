@@ -120,6 +120,10 @@ TOOLS = {
         "label": "Water Quality (indicative)", "needs_dates": True,
         "description": "INDICATIVE turbidity (NDTI) and chlorophyll (NDCI) proxies over permanent lakes/reservoirs from Sentinel-2 — uncalibrated relative indices, no concentrations.",
     },
+    "ocean_productivity": {
+        "label": "Ocean Productivity (indicative)", "needs_dates": True,
+        "description": "INDICATIVE sea-surface chlorophyll-a and temperature from MODIS-Aqua (4.6 km), how unusual they are for the season, and where local temperature contrast is strongest. Not a fish locator; the validated product for India is the INCOIS Potential Fishing Zone advisory.",
+    },
 }
 
 
@@ -248,6 +252,10 @@ def _dispatch_tool(req: RemoteSensingRequest):
         if not req.start_date or not req.end_date:
             raise ValueError("water_quality requires start_date and end_date.")
         return rs.compute_water_quality_indicators(req.aoi_geojson, req.start_date, req.end_date)
+    elif req.tool == "ocean_productivity":
+        if not req.start_date or not req.end_date:
+            raise ValueError("ocean_productivity requires start_date and end_date (a window of at most 92 days).")
+        return rs.compute_ocean_productivity(req.aoi_geojson, req.start_date, req.end_date)
     else:
         raise ValueError(f"Unknown tool: {req.tool}. Valid: {list(TOOLS)}")
 

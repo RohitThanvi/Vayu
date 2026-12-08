@@ -35,6 +35,7 @@ from .satellite_imagery import _fetch_thumb_bytes
 from .gee_sampling import num, reduce_stats, sampling_note
 from .vdi_contract import VDI_KEYS, package_vdi_indices, vdi_index_key
 from . import trend_stats
+from . import ocean_math as om
 from .trend_stats import mann_kendall_test
 from .accuracy_stats import compute_confusion_matrix
 
@@ -2803,6 +2804,164 @@ def compute_water_quality_indicators(aoi: Dict, start_date: str, end_date: str) 
         "aoi_area_km2": round(_region_area_km2(region), 3),
     }
 
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Ocean productivity — INDICATORS of chlorophyll-a and thermal contrast from MODIS-Aqua, with the same-season anomaly. NOT a fish locator, and not validated
+# against catch data; India's validated product is the INCOIS Potential Fishing Zone advisory (linked in the result). All the arithmetic and wording is in
+# ocean_math.py; only the three small functions below talk to Earth Engine, so the rest is unit-tested offline. The Earth Engine calls themselves have NOT
+# been run live (EE is not reachable from the development sandbox): dataset id, bands, scale and pixel size were read from the Earth Engine catalogue page.
+# ═════════════════════════════════════════════════════════════════════════════
+
+OCEAN_CHL_PALETTE = ["#440154", "#3b528b", "#21908d", "#5dc863", "#fde725"]        # viridis, display only
+OCEAN_SST_PALETTE = ["#313695", "#74add1", "#ffffbf", "#f46d43", "#a50026"]        # display only
+OCEAN_CONTRAST_PALETTE = ["#0b0b2b", "#5b2a86", "#d6336c", "#ffd166", "#ffffff"]   # display only
+OCEAN_STRONGEST_PALETTE = ["#ffffff"]
+
+
+def _ocean_collection(start: str, end_excl: str):
+    return ee.ImageCollection(om.OCEAN_COLLECTION).filterDate(start, end_excl).select([om.CHL_BAND, om.SST_BAND])
+
+
+def _ocean_product_coverage():
+    """(first_day, last_day) the product has data, discovered from the collection itself ('YYYY-MM-DD', or None if it cannot be read)."""
+    col = ee.ImageCollection(om.OCEAN_COLLECTION)
+    return om.iso_from_ms(col.aggregate_min("system:time_start").getInfo()), om.iso_from_ms(col.aggregate_max("system:time_start").getInfo())
+
+
+def _ocean_window_stats(region, start: str, end_excl: str, detail: bool = False) -> Dict[str, Any]:
+    """AOI statistics of the window's per-pixel median composite (median of the clear-sky daily values). Missing stays None, never 0.
+    detail=True also returns the 10th/90th percentiles (for the display stretch) and the median number of clear-sky days per pixel."""
+    col = _ocean_collection(start, end_excl)
+    images = int(col.size().getInfo() or 0)
+    if images == 0:
+        return {"images": 0, "sampling": None}
+    comp = col.median()
+    reducer = ee.Reducer.median().combine(ee.Reducer.count(), sharedInputs=True)
+    if detail:
+        reducer = reducer.combine(ee.Reducer.percentile([10, 90]), sharedInputs=True)
+    stats, sampling = reduce_stats(comp, region, reducer, om.PIXEL_M)
+    out = {
+        "images": images, "sampling": sampling,
+        "chl_median": stats.get("chlor_a_median"), "chl_pixels": int(stats.get("chlor_a_count") or 0),
+        "sst_median": stats.get("sst_median"), "sst_pixels": int(stats.get("sst_count") or 0),
+    }
+    if detail:
+        out.update({"chl_p10": stats.get("chlor_a_p10"), "chl_p90": stats.get("chlor_a_p90"), "sst_p10": stats.get("sst_p10"), "sst_p90": stats.get("sst_p90")})
+        days, _ = reduce_stats(col.select(om.CHL_BAND).count(), region, ee.Reducer.median(), om.PIXEL_M)
+        out["median_valid_days"] = days.get(om.CHL_BAND)
+    return out
+
+
+def _ocean_layers(region, start: str, end_excl: str, cur: Dict[str, Any]) -> Dict[str, Any]:
+    """Map layers and the GeoTIFF for the window. Thermal contrast = max - min of SST over a 3 x 3 pixel neighbourhood, computed in metres from the product's native
+    projection (the composite itself has none, which would make a 'pixels' kernel depend on zoom level)."""
+    col = _ocean_collection(start, end_excl)
+    comp = col.median().setDefaultProjection(col.first().projection())
+    chl, sst = comp.select(om.CHL_BAND), comp.select(om.SST_BAND)
+    radius_m = om.FRONT_RADIUS_PIXELS * om.PIXEL_M
+    contrast = sst.focalMax(radius_m, "square", "meters").subtract(sst.focalMin(radius_m, "square", "meters")).rename("sst_contrast")
+    cstats, _ = reduce_stats(contrast, region, ee.Reducer.percentile([50, 90]), om.PIXEL_M)
+    c50, c90 = cstats.get("sst_contrast_p50"), cstats.get("sst_contrast_p90")
+
+    def layer(img, lo, hi, palette):
+        if lo is None or hi is None or hi <= lo:
+            return None          # no honest stretch to draw with: leave the layer out rather than invent one
+        return _tile_layer(img, {"min": lo, "max": hi, "palette": palette})
+
+    return {
+        "chl_layer": layer(chl, cur.get("chl_p10"), cur.get("chl_p90"), OCEAN_CHL_PALETTE),
+        "sst_layer": layer(sst, cur.get("sst_p10"), cur.get("sst_p90"), OCEAN_SST_PALETTE),
+        "contrast_layer": layer(contrast, 0, c90, OCEAN_CONTRAST_PALETTE),
+        "strongest_layer": _tile_layer(contrast.gte(c90).selfMask(), {"min": 0, "max": 1, "palette": OCEAN_STRONGEST_PALETTE}) if c90 is not None and c90 > 0 else None,
+        "contrast": {"p50": None if c50 is None else round(c50, 3), "p90": None if c90 is None else round(c90, 3)},
+        "download_url": _download_url(chl.addBands(sst).addBands(contrast), region, scale=om.PIXEL_M),
+    }
+
+
+def _ocean_history(region, windows: Dict[int, Optional[tuple]]) -> Dict[int, Optional[Dict[str, Any]]]:
+    """Per-year window statistics for the earlier years, a few at a time. Each window is tried twice; a window that still fails RAISES (a result missing a
+    year because of a transient error must not be cached as if it were complete). A year the product cannot cover (None window) is simply absent."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(item):
+        year, w = item
+        if w is None:
+            return year, None
+        for attempt in (1, 2):
+            try:
+                return year, _ocean_window_stats(region, w[0], w[1])
+            except Exception as e:
+                if attempt == 2:
+                    raise
+                logger.warning(f"ocean_productivity: baseline year {year} failed ({type(e).__name__}: {e}); retrying once")
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return dict(pool.map(one, windows.items()))
+
+
+def compute_ocean_productivity(aoi: Dict, start_date: str, end_date: str) -> Dict[str, Any]:
+    """Chlorophyll-a (mg/m^3) and sea-surface temperature (degrees C) for a sea area and window from the MODIS-Aqua daily 4.6 km ocean product, how unusual they are for
+    the same window in earlier years, and a map of local SST contrast (where a temperature front may lie). INDICATORS ONLY: not a fish locator, not validated
+    against catch data; the validated product for India is the INCOIS Potential Fishing Zone advisory (linked in the result)."""
+    logger.info(f"GEE (remote sensing): ocean_productivity {start_date} -> {end_date}")
+    _validate_date_range(start_date, end_date)
+    region = _polygon_geometry(aoi)
+    first, last = _ocean_product_coverage()
+    plan = om.plan_windows(start_date, end_date, first, last)
+    cur_s, cur_e = plan["current"]
+
+    cur = _ocean_window_stats(region, cur_s, cur_e, detail=True)
+    if cur["images"] == 0:
+        raise ValueError(f"The ocean-colour product has no images for {cur_s} to {plan['effective_end']}. Try another window (the product's last day is {last}).")
+    cov = om.coverage_assessment(cur["chl_pixels"], cur.get("median_valid_days"), cur["images"])
+    if cov["level"] == "insufficient":
+        raise ValueError(" ".join(cov["notes"]) + " Draw a larger sea area (several 4.6 km pixels), keep it off the coast and land, or widen the window.")
+
+    hist = _ocean_history(region, plan["history"])
+    chl_h = {y: (None if h is None else h.get("chl_median")) for y, h in hist.items()}
+    sst_h = {y: (None if h is None else h.get("sst_median")) for y, h in hist.items()}
+    chl_a, sst_a = om.chl_anomaly(cur["chl_median"], chl_h), om.sst_anomaly(cur["sst_median"], sst_h)
+    layers = _ocean_layers(region, cur_s, cur_e, cur)
+
+    def num_or_none(v, nd):
+        return None if v is None else round(v, nd)
+
+    return {
+        "indicative_only": True,
+        "not_a_fish_locator": True,
+        "official_advisory": om.OFFICIAL_ADVISORY,
+        "window": {"start": cur_s, "end_requested": end_date, "end_used": plan["effective_end"], "days": plan["days"], "truncated_at_product_end": plan["truncated"]},
+        "chlorophyll": {
+            "unit": "mg/m^3", "median": num_or_none(cur["chl_median"], 4), "p10": num_or_none(cur.get("chl_p10"), 4), "p90": num_or_none(cur.get("chl_p90"), 4),
+            "valid_pixels": cur["chl_pixels"], "anomaly": chl_a, "map_layer": layers["chl_layer"],
+            "display_stretch": "AOI 10th to 90th percentile (display only)",
+        },
+        "sst": {
+            "unit": "degrees C", "median": num_or_none(cur["sst_median"], 2), "p10": num_or_none(cur.get("sst_p10"), 2), "p90": num_or_none(cur.get("sst_p90"), 2),
+            "valid_pixels": cur["sst_pixels"], "anomaly": sst_a, "map_layer": layers["sst_layer"],
+            "display_stretch": "AOI 10th to 90th percentile (display only)",
+        },
+        "thermal_contrast": {
+            "unit": "degrees C between the warmest and coolest pixel within a 3 x 3 pixel (about 14 km) neighbourhood",
+            "p50": layers["contrast"]["p50"], "p90": layers["contrast"]["p90"], "map_layer": layers["contrast_layer"],
+            "strongest_layer": layers["strongest_layer"], "strongest_note": f"Marks the top {int(om.FRONT_TOP_SHARE * 100)}% of THIS AOI by contrast: a relative overlay, not an absolute front threshold.",
+        },
+        "coverage": {
+            "level": cov["level"], "notes": cov["notes"], "images_in_window": cur["images"], "median_valid_days_per_pixel": cur.get("median_valid_days"),
+            "sampling": cur["sampling"], "product_first_day": first, "product_last_day": last,
+        },
+        "download_url": layers["download_url"],
+        "download_note": "3-band GeoTIFF at 4616 m (chlor_a mg/m^3, sst degrees C, sst_contrast degrees C); land and clouded pixels are masked.",
+        "caveats": om.build_caveats(cov, plan["truncated"], last, chl_a, sst_a),
+        "method": (
+            f"NASA MODIS-Aqua L3 standard mapped ocean product ({om.OCEAN_COLLECTION}, daily, {om.PIXEL_M} m): per-pixel median of the clear-sky daily values over "
+            f"{cur_s} to {plan['effective_end']} ({cur['images']} daily image(s)); AOI median of chlor_a and sst. Anomaly = this window against the same calendar window in each of up "
+            f"to {om.BASELINE_YEARS} earlier years the product covers (chlorophyll on a log10 scale; z-score from the sample standard deviation of those years, as the Agri baseline does). "
+            "Thermal contrast = max minus min SST over a 3 x 3 pixel neighbourhood. Indicators only; no fish presence or catch is estimated."
+        ),
+        "aoi_area_km2": round(_region_area_km2(region), 3),
+    }
 
 
 def get_report_thumbnail(tool: str, aoi: Dict, **params) -> Optional[bytes]:

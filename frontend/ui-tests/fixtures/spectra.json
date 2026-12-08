@@ -485,6 +485,355 @@
   },
   "valid_pixel_fraction": 1.0
  },
+ "ocean_missing": {
+  "aoi_area_km2": 1234.5,
+  "caveats": [
+   "INDICATORS ONLY, NOT A FISH LOCATOR: chlorophyll and temperature describe the ocean surface. Where fish are depends on species, depth, season, currents, oxygen and food-chain lags that this tool does not model, and it has not been validated against catch data.",
+   "For validated fishing-zone advisories use INCOIS (https://incois.gov.in/MarineFisheries/PfzAdvisory); this tool does not replace them.",
+   "Satellites see only the top layer of the water. Chlorophyll and temperature at depth, where many species live, are not measured.",
+   "Resolution is 4.6 km: narrow fronts, small eddies and inshore features are blurred or missed, and pixels touching the coast can be contaminated by land and shallow-bottom effects.",
+   "Cloud cover leaves gaps, especially in the monsoon; a composite is built only from clear-sky days and a missing pixel is not zero.",
+   "The thermal-contrast layer is the largest SST difference within a 3 x 3 pixel neighbourhood (about 14 km). Strong contrast is where a temperature front may be; it is not proof of one, and no absolute front threshold is applied (the 'strongest contrast' overlay is relative to this AOI).",
+   "Anomalies compare the same calendar window in earlier years (chlorophyll on a log scale). With few earlier years, or a series that has changed, 'normal' is only as good as that baseline.",
+   "This window is thin on clear-sky observations (see coverage); widen the window or the area.",
+   "Sea-surface temperature anomaly not computed: no usable imagery in the current window."
+  ],
+  "chlorophyll": {
+   "anomaly": {
+    "min_years_required": 3,
+    "normal_median_mg_m3": 0.2484,
+    "pct_vs_normal": 61.0,
+    "ratio_to_normal": 1.61,
+    "reason": null,
+    "scale": "log10",
+    "status": "well_above_normal",
+    "years_missing": [],
+    "years_used": 10,
+    "years_with_data": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022,
+     2023,
+     2024
+    ],
+    "z_score": 4.0
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": {
+    "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
+   },
+   "median": 0.4,
+   "p10": 0.2,
+   "p90": 0.9,
+   "unit": "mg/m^3",
+   "valid_pixels": 120
+  },
+  "coverage": {
+   "images_in_window": 28,
+   "level": "thin",
+   "median_valid_days_per_pixel": 1,
+   "notes": [
+    "A typical pixel has only 1 clear-sky day(s) in this window (fewer than 3): cloud gaps dominate, so treat the composite as rough."
+   ],
+   "product_first_day": "2002-07-03",
+   "product_last_day": "2025-11-30",
+   "sampling": "aoi"
+  },
+  "download_note": "3-band GeoTIFF at 4616 m (chlor_a mg/m^3, sst degrees C, sst_contrast degrees C); land and clouded pixels are masked.",
+  "download_url": "https://dl.example/ocean.tif",
+  "indicative_only": true,
+  "method": "NASA MODIS-Aqua L3 standard mapped ocean product (NASA/OCEANDATA/MODIS-Aqua/L3SMI, daily, 4616 m): per-pixel median of the clear-sky daily values over 2025-03-01 to 2025-03-30 (28 daily image(s)); AOI median of chlor_a and sst. Anomaly = this window against the same calendar window in each of up to 10 earlier years the product covers (chlorophyll on a log10 scale; z-score from the sample standard deviation of those years, as the Agri baseline does). Thermal contrast = max minus min SST over a 3 x 3 pixel neighbourhood. Indicators only; no fish presence or catch is estimated.",
+  "not_a_fish_locator": true,
+  "official_advisory": {
+   "name": "INCOIS Potential Fishing Zone (PFZ) advisory",
+   "note": "INCOIS issues the operational, validated fishing-zone advisories for the Indian coast. This tool is not a substitute: it shows ocean indicators and has not been validated against catch data.",
+   "url": "https://incois.gov.in/MarineFisheries/PfzAdvisory"
+  },
+  "sst": {
+   "anomaly": {
+    "min_years_required": 3,
+    "reason": "no usable imagery in the current window",
+    "status": "insufficient_data",
+    "years_missing": [],
+    "years_used": 10,
+    "years_with_data": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022,
+     2023,
+     2024
+    ],
+    "z_score": null
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": null,
+   "median": null,
+   "p10": null,
+   "p90": null,
+   "unit": "degrees C",
+   "valid_pixels": 0
+  },
+  "thermal_contrast": {
+   "map_layer": null,
+   "p50": null,
+   "p90": null,
+   "strongest_layer": null,
+   "strongest_note": "Marks the top 10% of THIS AOI by contrast: a relative overlay, not an absolute front threshold.",
+   "unit": "degrees C between the warmest and coolest pixel within a 3 x 3 pixel (about 14 km) neighbourhood"
+  },
+  "window": {
+   "days": 30,
+   "end_requested": "2025-03-30",
+   "end_used": "2025-03-30",
+   "start": "2025-03-01",
+   "truncated_at_product_end": false
+  }
+ },
+ "ocean_ok": {
+  "aoi_area_km2": 1234.5,
+  "caveats": [
+   "INDICATORS ONLY, NOT A FISH LOCATOR: chlorophyll and temperature describe the ocean surface. Where fish are depends on species, depth, season, currents, oxygen and food-chain lags that this tool does not model, and it has not been validated against catch data.",
+   "For validated fishing-zone advisories use INCOIS (https://incois.gov.in/MarineFisheries/PfzAdvisory); this tool does not replace them.",
+   "Satellites see only the top layer of the water. Chlorophyll and temperature at depth, where many species live, are not measured.",
+   "Resolution is 4.6 km: narrow fronts, small eddies and inshore features are blurred or missed, and pixels touching the coast can be contaminated by land and shallow-bottom effects.",
+   "Cloud cover leaves gaps, especially in the monsoon; a composite is built only from clear-sky days and a missing pixel is not zero.",
+   "The thermal-contrast layer is the largest SST difference within a 3 x 3 pixel neighbourhood (about 14 km). Strong contrast is where a temperature front may be; it is not proof of one, and no absolute front threshold is applied (the 'strongest contrast' overlay is relative to this AOI).",
+   "Anomalies compare the same calendar window in earlier years (chlorophyll on a log scale). With few earlier years, or a series that has changed, 'normal' is only as good as that baseline."
+  ],
+  "chlorophyll": {
+   "anomaly": {
+    "min_years_required": 3,
+    "normal_median_mg_m3": 0.2484,
+    "pct_vs_normal": 61.0,
+    "ratio_to_normal": 1.61,
+    "reason": null,
+    "scale": "log10",
+    "status": "well_above_normal",
+    "years_missing": [],
+    "years_used": 10,
+    "years_with_data": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022,
+     2023,
+     2024
+    ],
+    "z_score": 4.0
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": {
+    "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
+   },
+   "median": 0.4,
+   "p10": 0.2,
+   "p90": 0.9,
+   "unit": "mg/m^3",
+   "valid_pixels": 120
+  },
+  "coverage": {
+   "images_in_window": 28,
+   "level": "ok",
+   "median_valid_days_per_pixel": 12,
+   "notes": [],
+   "product_first_day": "2002-07-03",
+   "product_last_day": "2025-11-30",
+   "sampling": "aoi"
+  },
+  "download_note": "3-band GeoTIFF at 4616 m (chlor_a mg/m^3, sst degrees C, sst_contrast degrees C); land and clouded pixels are masked.",
+  "download_url": "https://dl.example/ocean.tif",
+  "indicative_only": true,
+  "method": "NASA MODIS-Aqua L3 standard mapped ocean product (NASA/OCEANDATA/MODIS-Aqua/L3SMI, daily, 4616 m): per-pixel median of the clear-sky daily values over 2025-03-01 to 2025-03-30 (28 daily image(s)); AOI median of chlor_a and sst. Anomaly = this window against the same calendar window in each of up to 10 earlier years the product covers (chlorophyll on a log10 scale; z-score from the sample standard deviation of those years, as the Agri baseline does). Thermal contrast = max minus min SST over a 3 x 3 pixel neighbourhood. Indicators only; no fish presence or catch is estimated.",
+  "not_a_fish_locator": true,
+  "official_advisory": {
+   "name": "INCOIS Potential Fishing Zone (PFZ) advisory",
+   "note": "INCOIS issues the operational, validated fishing-zone advisories for the Indian coast. This tool is not a substitute: it shows ocean indicators and has not been validated against catch data.",
+   "url": "https://incois.gov.in/MarineFisheries/PfzAdvisory"
+  },
+  "sst": {
+   "anomaly": {
+    "anomaly_c": 0.85,
+    "min_years_required": 3,
+    "normal_c": 28.05,
+    "reason": null,
+    "status": "well_above_normal",
+    "years_missing": [],
+    "years_used": 10,
+    "years_with_data": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022,
+     2023,
+     2024
+    ],
+    "z_score": 3.91
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": {
+    "tile_url": "https://tiles.example/sst/{z}/{x}/{y}"
+   },
+   "median": 28.9,
+   "p10": 28.2,
+   "p90": 29.4,
+   "unit": "degrees C",
+   "valid_pixels": 118
+  },
+  "thermal_contrast": {
+   "map_layer": {
+    "tile_url": "https://tiles.example/k/{z}/{x}/{y}"
+   },
+   "p50": 0.4,
+   "p90": 1.1,
+   "strongest_layer": {
+    "tile_url": "https://tiles.example/top/{z}/{x}/{y}"
+   },
+   "strongest_note": "Marks the top 10% of THIS AOI by contrast: a relative overlay, not an absolute front threshold.",
+   "unit": "degrees C between the warmest and coolest pixel within a 3 x 3 pixel (about 14 km) neighbourhood"
+  },
+  "window": {
+   "days": 30,
+   "end_requested": "2025-03-30",
+   "end_used": "2025-03-30",
+   "start": "2025-03-01",
+   "truncated_at_product_end": false
+  }
+ },
+ "ocean_thin_history": {
+  "aoi_area_km2": 1234.5,
+  "caveats": [
+   "INDICATORS ONLY, NOT A FISH LOCATOR: chlorophyll and temperature describe the ocean surface. Where fish are depends on species, depth, season, currents, oxygen and food-chain lags that this tool does not model, and it has not been validated against catch data.",
+   "For validated fishing-zone advisories use INCOIS (https://incois.gov.in/MarineFisheries/PfzAdvisory); this tool does not replace them.",
+   "Satellites see only the top layer of the water. Chlorophyll and temperature at depth, where many species live, are not measured.",
+   "Resolution is 4.6 km: narrow fronts, small eddies and inshore features are blurred or missed, and pixels touching the coast can be contaminated by land and shallow-bottom effects.",
+   "Cloud cover leaves gaps, especially in the monsoon; a composite is built only from clear-sky days and a missing pixel is not zero.",
+   "The thermal-contrast layer is the largest SST difference within a 3 x 3 pixel neighbourhood (about 14 km). Strong contrast is where a temperature front may be; it is not proof of one, and no absolute front threshold is applied (the 'strongest contrast' overlay is relative to this AOI).",
+   "Anomalies compare the same calendar window in earlier years (chlorophyll on a log scale). With few earlier years, or a series that has changed, 'normal' is only as good as that baseline.",
+   "Chlorophyll anomaly not computed: only 2 prior year(s) with data; at least 3 needed for a seasonal normal.",
+   "Sea-surface temperature anomaly not computed: only 2 prior year(s) with data; at least 3 needed for a seasonal normal."
+  ],
+  "chlorophyll": {
+   "anomaly": {
+    "min_years_required": 3,
+    "reason": "only 2 prior year(s) with data; at least 3 needed for a seasonal normal",
+    "scale": "log10",
+    "status": "insufficient_data",
+    "years_missing": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022
+    ],
+    "years_used": 2,
+    "years_with_data": [
+     2023,
+     2024
+    ],
+    "z_score": null
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": {
+    "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
+   },
+   "median": 0.4,
+   "p10": 0.2,
+   "p90": 0.9,
+   "unit": "mg/m^3",
+   "valid_pixels": 120
+  },
+  "coverage": {
+   "images_in_window": 28,
+   "level": "ok",
+   "median_valid_days_per_pixel": 12,
+   "notes": [],
+   "product_first_day": "2002-07-03",
+   "product_last_day": "2025-11-30",
+   "sampling": "aoi"
+  },
+  "download_note": "3-band GeoTIFF at 4616 m (chlor_a mg/m^3, sst degrees C, sst_contrast degrees C); land and clouded pixels are masked.",
+  "download_url": "https://dl.example/ocean.tif",
+  "indicative_only": true,
+  "method": "NASA MODIS-Aqua L3 standard mapped ocean product (NASA/OCEANDATA/MODIS-Aqua/L3SMI, daily, 4616 m): per-pixel median of the clear-sky daily values over 2025-03-01 to 2025-03-30 (28 daily image(s)); AOI median of chlor_a and sst. Anomaly = this window against the same calendar window in each of up to 10 earlier years the product covers (chlorophyll on a log10 scale; z-score from the sample standard deviation of those years, as the Agri baseline does). Thermal contrast = max minus min SST over a 3 x 3 pixel neighbourhood. Indicators only; no fish presence or catch is estimated.",
+  "not_a_fish_locator": true,
+  "official_advisory": {
+   "name": "INCOIS Potential Fishing Zone (PFZ) advisory",
+   "note": "INCOIS issues the operational, validated fishing-zone advisories for the Indian coast. This tool is not a substitute: it shows ocean indicators and has not been validated against catch data.",
+   "url": "https://incois.gov.in/MarineFisheries/PfzAdvisory"
+  },
+  "sst": {
+   "anomaly": {
+    "min_years_required": 3,
+    "reason": "only 2 prior year(s) with data; at least 3 needed for a seasonal normal",
+    "status": "insufficient_data",
+    "years_missing": [
+     2015,
+     2016,
+     2017,
+     2018,
+     2019,
+     2020,
+     2021,
+     2022
+    ],
+    "years_used": 2,
+    "years_with_data": [
+     2023,
+     2024
+    ],
+    "z_score": null
+   },
+   "display_stretch": "AOI 10th to 90th percentile (display only)",
+   "map_layer": {
+    "tile_url": "https://tiles.example/sst/{z}/{x}/{y}"
+   },
+   "median": 28.9,
+   "p10": 28.2,
+   "p90": 29.4,
+   "unit": "degrees C",
+   "valid_pixels": 118
+  },
+  "thermal_contrast": {
+   "map_layer": {
+    "tile_url": "https://tiles.example/k/{z}/{x}/{y}"
+   },
+   "p50": 0.4,
+   "p90": 1.1,
+   "strongest_layer": {
+    "tile_url": "https://tiles.example/top/{z}/{x}/{y}"
+   },
+   "strongest_note": "Marks the top 10% of THIS AOI by contrast: a relative overlay, not an absolute front threshold.",
+   "unit": "degrees C between the warmest and coolest pixel within a 3 x 3 pixel (about 14 km) neighbourhood"
+  },
+  "window": {
+   "days": 30,
+   "end_requested": "2025-03-30",
+   "end_used": "2025-03-30",
+   "start": "2025-03-01",
+   "truncated_at_product_end": false
+  }
+ },
  "vhi_null": {
   "baseline": {
    "caveat": "",

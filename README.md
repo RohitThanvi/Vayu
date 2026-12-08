@@ -87,7 +87,7 @@ Each of these 9 analyses can be exported as a source-cited PDF — see [Scientif
 
 ## Remote Sensing Toolkit — Spectra
 
-**Tab: Spectra** — 22 tools
+**Tab: Spectra** — 23 tools
 
 A direct-access toolkit for domain researchers (IIRS/NRSC/ISRO-adjacent workflows) who need the underlying spectral/radar/terrain building blocks rather than a pre-packaged natural-language answer. Pick a tool, an AOI, and a date range; every result states its dataset, resolution, and formula alongside the numbers.
 
@@ -117,6 +117,7 @@ Results are cached (exact-match on tool + every parameter, up to a 30-day TTL, R
 | **Timelapse** | A frame-by-frame timelapse of **natural colour, NDVI, night lights, NO₂, SAR backscatter or soil moisture** with **yearly, quarterly or monthly** frames (up to 60). Each frame is a composite of its period (Landsat/SAR: median; VIIRS/NO₂/SMAP: mean) drawn with one stretch shared by every frame, so frames are comparable. Played in-app with period labels and speed control; per-frame image count, valid-pixel fraction and AOI-mean value; a Mann-Kendall / Sen's slope trend for yearly frames only (a seasonal cycle would corrupt it otherwise). **Download as MP4 or GIF** (period label burned in; built server-side from the frames). The PDF report embeds **every frame** in a contact sheet. Periods with no usable data are skipped and listed. Also reachable with one click ("View as … timelapse") from the Night Lights, Spectral Indices, Spectral Composites, Atmosphere, SAR Backscatter and Soil Moisture results | Landsat 5/7/8/9 C2 L2 (30 m, 1984+), VIIRS DNB (2014+), Sentinel-5P NO₂ (mid-2018+), Sentinel-1 GRD (2014+), SMAP L4 (Apr 2015+) |
 | **Forest Structure (GEDI)** | Canopy height (rh98) and aboveground biomass density (AGBD, with the model's own standard error) from spaceborne-lidar footprints, filtered with the Earth Engine catalog's own quality masks. Reports footprint statistics, footprint counts and density — **no area totals or carbon stock** are computed, because GEDI samples along orbit tracks and is not a probability sample of the AOI | GEDI L2A + L4A monthly rasters · 25 m footprints, 51.6°N–51.6°S, 2019 onward |
 | **Water Quality (indicative)** | **Indicative only.** NDTI turbidity proxy (Lacaux et al. 2007) and NDCI chlorophyll proxy (Mishra &amp; Mishra 2012) over permanent water (JRC occurrence ≥ 90%). Uncalibrated relative indices for comparing places or dates within one waterbody — no NTU or chlorophyll-a concentrations are reported | Sentinel-2 SR + JRC GSW v1.4 · 20 m |
+| **Ocean Productivity (indicative)** | **Indicators only, not a fish locator, not validated against catch data.** Sea-surface chlorophyll-a (mg/m³) and temperature (°C) as the AOI median of the clear-sky daily values over a window of at most 92 days; how unusual each is against the same window in up to 10 earlier years (chlorophyll on a log10 scale, same seasonal-normal maths as the Agri baseline); and a local SST-contrast layer (warmest minus coolest pixel within 3 x 3 pixels, about 14 km) with a relative top-10% overlay, where a temperature front may lie. The end of the data is discovered at run time (the catalogue showed 2025-11-30). Points to the INCOIS Potential Fishing Zone advisory, the validated operational product for India | NASA MODIS-Aqua L3 SMI (`NASA/OCEANDATA/MODIS-Aqua/L3SMI`) · daily, 4.6 km |
 
 ### Radar, water and atmosphere
 
@@ -139,7 +140,7 @@ Results are cached (exact-match on tool + every parameter, up to a 30-day TTL, R
 | **ML Classify** | Random Forest (`ee.Classifier.smileRandomForest`, Breiman 2001) trained on points you click on the map, into whatever classes your analysis needs. Stratified held-out test split; reports **both** the (optimistic) training accuracy and the honest held-out test accuracy, clearly labelled | Sentinel-2 composite (6 bands + NDVI/NDWI/NDBI) |
 | **Accuracy Assessment** | Confusion matrix, overall / producer's / user's accuracy and Cohen's kappa (Congalton 1991; `accuracy_stats.py`, unit-tested) of Land Cover, Dynamic World or Burn Severity against reference points you supply | Pure-Python statistics, GEE-independent |
 
-> **Status of the newer tools.** The six most recently added tools (Spectral Composites, Vegetation Drought Index, Night Lights, Forest Structure, Timelapse, Water Quality) were built and checked against dataset catalogs and source papers, and their Python logic is unit/mocked-tested, but they have **not yet been run against live Earth Engine nor validated against documented real-world events**. See [Validation &amp; Testing](#validation--testing).
+> **Status of the newer tools.** The seven most recently added tools (Spectral Composites, Vegetation Drought Index, Night Lights, Forest Structure, Timelapse, Water Quality, Ocean Productivity) were built and checked against dataset catalogs and source papers, and their Python logic is unit/mocked-tested, but they have **not yet been run against live Earth Engine nor validated against documented real-world events**. See [Validation &amp; Testing](#validation--testing).
 
 ---
 
@@ -384,7 +385,7 @@ React + Vite Interface (web, and Android via Capacitor)
   |                                                  |- Google Earth Engine: raster computation
   |                                                  `- GeoJSON serialization + tile delivery
   |- Remote sensing tools (direct) --------------> FastAPI /api/v1/remote-sensing
-  |                                                  |- 22 Spectra tools -> Google Earth Engine (optical, SAR, lidar, thermal, night lights)
+  |                                                  |- 23 Spectra tools -> Google Earth Engine (optical, SAR, lidar, thermal, night lights)
   |                                                  |- Async job queue + exact-match result cache (Redis or in-memory)
   |                                                  `- trend_stats / accuracy_stats (pure-Python statistics)
   |- Business intelligence -----------------------> FastAPI /api/v1/intel
@@ -422,7 +423,7 @@ Vayu/
 │   │                                 #   reporting, auth, remote_sensing
 │   ├── app/services/
 │   │   ├── gee_client.py              # 9 natural-language-driven satellite metrics
-│   │   ├── gee_remote_sensing.py      # Spectra toolkit -- the 22 remote-sensing tools
+│   │   ├── gee_remote_sensing.py      # Spectra toolkit -- the 23 remote-sensing tools
 │   │   ├── gee_cache.py               # entry point for the exact-match result cache (agriculture, Spectra, location intel)
 │   │   ├── cache_store.py             # the cache itself: memory + optional Redis, degraded-result TTL, single-flight, status
 │   │   ├── timelapse_media.py         # timelapse video (GIF/MP4) assembly + frame fetching for PDFs (Earth Engine hosts only)
@@ -568,7 +569,7 @@ All routes are under `/api/v1`. The full, authoritative OpenAPI schema is served
 | `POST` | `/query` | Natural-language satellite analysis job over an AOI |
 | `GET` | `/query/{id}` &middot; `/query/{id}/status` | Poll/retrieve a query job |
 | `GET` | `/metrics` | List the supported Analyze-tab metrics |
-| `POST` | `/remote-sensing/analyze` | Run a Spectra tool directly (async job, `202`); `tool` is one of the 22 tools below |
+| `POST` | `/remote-sensing/analyze` | Run a Spectra tool directly (async job, `202`); `tool` is one of the 23 tools below |
 | `GET` | `/remote-sensing/analyze/{id}` | Poll/retrieve a Spectra job |
 | `GET` | `/remote-sensing/analyze/{id}/video?format=mp4\|gif&fps=4` | Download a finished **timelapse** as an MP4 or GIF with period labels burned in (assembled from the job's stored frame images; `404` if the result has expired, `422` if the Earth Engine frame links have expired) |
 | `GET` | `/remote-sensing/tools` | List available Spectra tools |
@@ -657,7 +658,7 @@ Every non-satellite result in the app states its source dataset in a `method` fi
 > * **No official free RBI data API exists** — India's repo rate is deliberately not included pending one; every third-party "RBI API" found is an unofficial paid scraper.
 > * **Crop-agnostic agri risk score** — the composite risk score does not account for crop-specific growth stage or water requirements; read as a general land-condition signal for the AOI, not a per-parcel diagnosis. Crop-specific guidance comes from the separate crop-suitability, crop-stage and irrigation tools, each with its own stated limits.
 * **Crop-suitability scores are not yet calibrated or accuracy-validated** — calibration is the identity until fitted, `confidence` is a completeness heuristic, and its validation is district-level against observed crop area (which reflects irrigation, prices and policy as well as suitability); see the harness's stated limitations.
-* **Spectra validation is outstanding** — see [Validation &amp; Testing](#validation--testing). Proxy tools (Water Quality, Night Lights) are labelled as proxies; GEDI results are footprint statistics, not area totals.
+* **Spectra validation is outstanding** — see [Validation &amp; Testing](#validation--testing). Proxy tools (Water Quality, Night Lights) are labelled as proxies, and Ocean Productivity is labelled indicators-only (not a fish locator, not validated against catch data); GEDI results are footprint statistics, not area totals.
 * **Earth Engine dependence and quotas** — all satellite analysis runs on Google Earth Engine, so availability and quotas are Google's; very large AOIs at fine resolution can exceed GeoTIFF export limits (the download link is then omitted).
 * **Business-tab data is reference-grade, not terminal-grade.** Quotes come from Yahoo's unofficial API (delayed, no SLA), the Nifty sector and FX symbols could not be live-checked from the build environment, there is no real-time exchange data, fixed-income pricing beyond the Treasury curve, messaging or execution, and the RBI repo rate is absent because RBI has no official free API. An economic-events calendar is not built (it needs a free FRED API key). Alerts run only while a Vayu tab is open.
 * **Timelapse videos are built on demand** from Earth Engine frame links that may expire, so a very old result may need re-running before its video or PDF contact sheet can be built; encoding runs on the backend (bundled ffmpeg for MP4) and large timelapses add memory and bandwidth load on a free-tier host.

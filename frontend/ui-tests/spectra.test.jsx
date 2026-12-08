@@ -70,6 +70,48 @@ export function register() {
     try { await click(buttonWith(m2.container, 'Soil Moisture')); await run(m2); has(text(m2.container), '0.213 m³/m³'); ok(!q(m2.container, '[data-testid="sampling-note"]')); } finally { await m2.unmount(); s2.restore(); }
   });
 
+  test('Spectra ocean productivity: asks for the window, and the result opens with "not a fish locator" and the INCOIS advisory link; values and same-season comparison are shown with their units', async () => {
+    answer(FX.ocean_ok); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Ocean Productivity')); await run(m);
+      const body = s.posts()[0].body; eq(body.tool, 'ocean_productivity'); ok(body.start_date && body.end_date, 'the tool sends its window');
+      const r = q(m.container, '[data-testid="ocean-result"]'); ok(r, 'result rendered');
+      const banner = q(r, '[data-ocean-banner]'); has(text(banner), 'INDICATORS ONLY'); has(text(banner), 'NOT A FISH LOCATOR'); has(text(banner), 'not validated against catch data');
+      const link = q(r, 'a[data-ocean-advisory]'); eq(link.getAttribute('href'), 'https://incois.gov.in/MarineFisheries/PfzAdvisory'); eq(link.getAttribute('target'), '_blank'); has(link.getAttribute('rel'), 'noopener');
+      const chl = q(r, '[data-ocean-card="chl"]'), sst = q(r, '[data-ocean-card="sst"]');
+      has(text(chl), 'Chlorophyll-a'); has(text(chl), '0.4 mg/m³'); has(text(chl), '120 valid px');
+      has(text(q(r, '[data-ocean-anomaly="chl"]')), 'vs the same season in 10 earlier years'); has(text(q(r, '[data-ocean-anomaly="chl"]')), 'log scale'); has(text(q(r, '[data-ocean-anomaly="chl"]')), 'well above normal');
+      has(text(sst), '28.9 °C'); has(text(q(r, '[data-ocean-anomaly="sst"]')), '°C vs the same season');
+      has(text(q(r, '[data-ocean-card="contrast"]')), 'not proof of one'); has(text(q(r, '[data-ocean-card="contrast"]')), 'THIS AOI');
+      for (const l of ['Chlorophyll-a', 'Sea-surface temperature', 'contrast', 'strongest contrast']) ok(buttonWith(r, l) || qa(r, 'button').some((b) => text(b).includes(l)), `map control for ${l}`);
+      has(text(r), 'Window'); has(text(r), 'Clear-sky days per pixel');
+      for (const claim of ['fish are here', 'fish found', 'fish present', 'good fishing', 'catch will', 'best place to fish']) lacks(text(r).toLowerCase(), claim);   // no sentence claims fish presence or catch
+      has(text(r), 'Where fish are depends on species');   // the caveat that says why is shown
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra ocean productivity: too little history says so instead of showing a percentage or a z-score', async () => {
+    answer(FX.ocean_thin_history); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Ocean Productivity')); await run(m);
+      const a = text(q(m.container, '[data-ocean-anomaly="chl"]')); has(a, 'Same-season comparison not computed'); has(a, 'at least'); lacks(a, '% vs'); lacks(a, 'NaN'); lacks(a, 'undefined');
+      const b = text(q(m.container, '[data-ocean-anomaly="sst"]')); has(b, 'not computed'); lacks(b, '°C vs');
+      has(text(q(m.container, '[data-ocean-banner]')), 'NOT A FISH LOCATOR');   // the limits stay whatever the numbers
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra ocean productivity: a missing temperature reads "no data" (never 0), a layer with no honest stretch gets no map button, and thin coverage is called out', async () => {
+    answer(FX.ocean_missing); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Ocean Productivity')); await run(m);
+      const sst = text(q(m.container, '[data-ocean-card="sst"]')); has(sst, 'no data'); lacks(sst, '0 °C'); lacks(sst, 'null'); lacks(sst, 'NaN');
+      const contrast = text(q(m.container, '[data-ocean-card="contrast"]')); has(contrast, 'median no data'); has(contrast, '90th pct no data'); lacks(contrast, '0 °C');
+      const labels = qa(m.container, 'button').map((b) => text(b));
+      ok(!labels.some((l) => l.includes('strongest contrast')), 'no strongest-contrast control when there is no overlay');
+      has(text(m.container), 'Coverage'); has(text(m.container), 'thin'); has(text(m.container), 'cloud gaps dominate');
+    } finally { await m.unmount(); s.restore(); }
+  });
+
   test('Spectra drought index (VHI): no data shows "no data", not "null%" or an empty bar', async () => {
     answer(FX.vhi_null); const s = spy(); const m = await mount(panel());
     try {

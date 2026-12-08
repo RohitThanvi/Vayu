@@ -100,6 +100,7 @@ const TOOL_META = {
   gedi_forest_structure: { label: 'Forest Structure (GEDI)', needsDates: true, icon: '♣' },
   timelapse: { label: 'Timelapse', needsDates: true, needsFrequency: true, icon: '▶' },
   water_quality: { label: 'Water Quality (indicative)', needsDates: true, icon: '≈' },
+  ocean_productivity: { label: 'Ocean Productivity (indicative)', needsDates: true, icon: '◔' },
 };
 
 // Client-side mirror of gee_remote_sensing.py's WORLDCOVER_CLASSES /
@@ -738,6 +739,66 @@ function ResultView({ tool, result, onShowOverlay, activeLayerId, setActiveLayer
         <StatRow label="Sentinel-2 scenes" value={result.scene_count} />
         <RasterControls mapLayer={null} downloadUrl={result.download_url} label="NDTI + NDCI" onShowOverlay={onShowOverlay} />
         <SceneProvenance scenes={result.scene_provenance} label="Sentinel-2 scenes" />
+        {result.caveats.map((c, i) => <div key={i} style={{ fontSize: 10, color: S.text3, marginTop: 4, lineHeight: 1.4 }}>• {c}</div>)}
+        <MethodNote text={result.method} />
+      </div>
+    );
+  }
+  if (tool === 'ocean_productivity') {
+    // Indicators only: the banner and the advisory link are part of the result, not decoration. A missing value is shown as "no data", never as 0.
+    const adv = result.official_advisory;
+    const fmt = (v, unit) => (v == null ? 'no data' : `${v}${unit ? ' ' + unit : ''}`);
+    const signed = (v) => (v > 0 ? `+${v}` : `${v}`);
+    const words = (st) => String(st || '').replace(/_/g, ' ');
+    const anomaly = (kind, a) => {
+      if (!a) return null;
+      if (a.status === 'insufficient_data') return `Same-season comparison not computed: ${a.reason}.`;
+      return kind === 'chl'
+        ? `${signed(a.pct_vs_normal)}% vs the same season in ${a.years_used} earlier years (normal ${a.normal_median_mg_m3} mg/m³, z ${a.z_score}, ${words(a.status)}; log scale)`
+        : `${signed(a.anomaly_c)} °C vs the same season in ${a.years_used} earlier years (normal ${a.normal_c} °C, z ${a.z_score}, ${words(a.status)})`;
+    };
+    const card = (id, title, d, kind, unitLabel) => (
+      <div key={id} data-ocean-card={id} style={{ background: S.surface2, border: `1px solid ${S.border}`, borderRadius: 4, padding: '8px 10px', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+          <span style={{ fontSize: 12, color: S.gold }}>{title}</span>
+          <span style={{ fontFamily: S.mono, fontSize: 15, color: S.text, fontWeight: 700 }}>{fmt(d.median, d.median == null ? '' : unitLabel)}</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 10, color: S.text3, fontFamily: S.mono, marginBottom: 4 }}>
+          <span>p10 {fmt(d.p10)}</span><span>p90 {fmt(d.p90)}</span><span>{d.valid_pixels} valid px</span>
+        </div>
+        <div data-ocean-anomaly={id} style={{ fontSize: 10.5, color: S.text2, lineHeight: 1.4, marginBottom: 4 }}>{anomaly(kind, d.anomaly)}</div>
+        <RasterControls mapLayer={d.map_layer} downloadUrl={null} label={title} onShowOverlay={onShowOverlay}
+          active={activeLayerId === `ocean_${id}`} onActivate={() => setActiveLayerId?.(`ocean_${id}`)} />
+        <div style={{ fontSize: 9.5, color: S.text3, marginTop: 4 }}>Stretch: {d.display_stretch}</div>
+      </div>
+    );
+    const tc = result.thermal_contrast;
+    return (
+      <div data-testid="ocean-result">
+        <div data-ocean-banner style={{ fontSize: 10.5, color: '#e0c23c', background: 'rgba(224,194,60,0.08)', border: '1px solid rgba(224,194,60,0.3)', borderRadius: 4, padding: '6px 8px', marginBottom: 8, lineHeight: 1.4 }}>
+          <b>INDICATORS ONLY — NOT A FISH LOCATOR.</b> Surface chlorophyll and temperature from a 4.6 km satellite product; not validated against catch data.
+          {adv?.url && <> For validated fishing-zone advisories use <a data-ocean-advisory href={adv.url} target="_blank" rel="noopener noreferrer" style={{ color: S.gold }}>{adv.name}</a>.</>}
+        </div>
+        {card('chl', 'Chlorophyll-a', result.chlorophyll, 'chl', 'mg/m³')}
+        {card('sst', 'Sea-surface temperature', result.sst, 'sst', '°C')}
+        <div data-ocean-card="contrast" style={{ background: S.surface2, border: `1px solid ${S.border}`, borderRadius: 4, padding: '8px 10px', marginBottom: 8 }}>
+          <div style={{ fontSize: 12, color: S.gold, marginBottom: 4 }}>Local temperature contrast</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 10, color: S.text3, fontFamily: S.mono, marginBottom: 4 }}>
+            <span>median {fmt(tc.p50, '°C')}</span><span>90th pct {fmt(tc.p90, '°C')}</span>
+          </div>
+          <div style={{ fontSize: 10, color: S.text3, lineHeight: 1.4, marginBottom: 4 }}>Warmest minus coolest pixel within about 14 km. Stronger contrast is where a temperature front may lie; it is not proof of one.</div>
+          <RasterControls mapLayer={tc.map_layer} downloadUrl={null} label="contrast" onShowOverlay={onShowOverlay}
+            active={activeLayerId === 'ocean_contrast'} onActivate={() => setActiveLayerId?.('ocean_contrast')} />
+          <RasterControls mapLayer={tc.strongest_layer} downloadUrl={null} label="strongest contrast" onShowOverlay={onShowOverlay}
+            active={activeLayerId === 'ocean_strongest'} onActivate={() => setActiveLayerId?.('ocean_strongest')} />
+          <div style={{ fontSize: 9.5, color: S.text3, marginTop: 4 }}>{tc.strongest_note}</div>
+        </div>
+        <StatRow label="Window" value={`${result.window.start} to ${result.window.end_used} (${result.window.days} days)`} />
+        <StatRow label="Daily images" value={result.coverage.images_in_window} />
+        <StatRow label="Clear-sky days per pixel (median)" value={result.coverage.median_valid_days_per_pixel == null ? 'no data' : result.coverage.median_valid_days_per_pixel} />
+        <StatRow label="Coverage" value={result.coverage.level} />
+        {result.coverage.notes?.map((n, i) => <div key={i} style={{ fontSize: 10.5, color: '#e0c23c', marginTop: 4, lineHeight: 1.4 }}>{n}</div>)}
+        <RasterControls mapLayer={null} downloadUrl={result.download_url} label="chlorophyll + SST + contrast" onShowOverlay={onShowOverlay} />
         {result.caveats.map((c, i) => <div key={i} style={{ fontSize: 10, color: S.text3, marginTop: 4, lineHeight: 1.4 }}>• {c}</div>)}
         <MethodNote text={result.method} />
       </div>

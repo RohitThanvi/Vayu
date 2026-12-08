@@ -1817,6 +1817,7 @@ RS_TOOL_LABELS = {
     "gedi_forest_structure": "Forest Structure (GEDI)",
     "timelapse": "Timelapse (Landsat)",
     "water_quality": "Water Quality (indicative)",
+    "ocean_productivity": "Ocean Productivity (indicative)",
 }
 
 RS_GLOSSARY = [
@@ -2036,6 +2037,32 @@ def _rs_metric_rows(tool: str, result: Dict[str, Any]) -> List[Tuple[str, str, s
             if ta.get("status") == "ok":
                 rows.append((f"Trend of {vl} (Mann-Kendall)", f"{ta.get('trend')} (p = {_fmt_num(ta.get('p_value'), 4)})", ""))
                 rows.append(("Sen's slope", _fmt_num(ta.get("sens_slope_per_year"), 5), f"{un} per year" if un else "per year"))
+        elif tool == "ocean_productivity":
+            # The first two rows carry the limits of the tool into the PDF itself: the generic caveat text below says nothing about fish.
+            rows.append(("Important", "Indicators of ocean productivity and temperature contrast only. NOT a fish locator; not validated against catch data.", ""))
+            adv = result.get("official_advisory") or {}
+            if adv.get("url"):
+                rows.append(("Validated advisories", f"{adv.get('name')}: {adv['url']}", ""))
+            w = result.get("window") or {}
+            rows.append(("Window", f"{w.get('start')} to {w.get('end_used')} ({w.get('days')} days)", ""))
+            for key, label, nd in (("chlorophyll", "Chlorophyll-a", 4), ("sst", "Sea-surface temperature", 2)):
+                d = result.get(key) or {}
+                rows.append((f"{label} \u2014 AOI median", _fmt_num(d.get("median"), nd), d.get("unit", "")))
+                a = d.get("anomaly") or {}
+                if a.get("status") == "insufficient_data":
+                    rows.append((f"{label} \u2014 vs same season", f"not computed ({a.get('reason')})", ""))
+                elif key == "chlorophyll":
+                    rows.append((f"{label} \u2014 vs same season", f"{_fmt_num(a.get('pct_vs_normal'), 1)}% vs normal; z = {_fmt_num(a.get('z_score'), 2)} ({a.get('status')}; {a.get('years_used')} earlier years, log scale)", ""))
+                else:
+                    rows.append((f"{label} \u2014 vs same season", f"{_fmt_num(a.get('anomaly_c'), 2)} \u00b0C vs normal; z = {_fmt_num(a.get('z_score'), 2)} ({a.get('status')}; {a.get('years_used')} earlier years)", ""))
+            tc = result.get("thermal_contrast") or {}
+            rows.append(("SST contrast (3 x 3 pixel) \u2014 median / 90th pct", f"{_fmt_num(tc.get('p50'), 3)} / {_fmt_num(tc.get('p90'), 3)}", "\u00b0C"))
+            cov = result.get("coverage") or {}
+            rows.append(("Clear-sky coverage", f"{cov.get('level')}; {cov.get('images_in_window')} daily image(s); median {_fmt_num(cov.get('median_valid_days_per_pixel'), 1)} clear day(s) per pixel", ""))
+            for note in cov.get("notes") or []:
+                rows.append(("Coverage note", note, ""))
+            for i, c in enumerate(result.get("caveats") or [], 1):
+                rows.append((f"Caveat {i}", c, ""))
     except Exception as e:
         logger.warning(f"_rs_metric_rows failed for tool={tool}: {type(e).__name__}: {e}")
     return rows
