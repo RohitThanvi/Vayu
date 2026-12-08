@@ -40,6 +40,12 @@ def irrigation_degraded(result: Any) -> bool:
     return result.get("recommendation") == "insufficient_data" or (isinstance(rz, dict) and rz.get("available") is False)
 
 
+def field_check_degraded(result: Any) -> bool:
+    """field_check_math.assess returns status "insufficient_evidence" when there is no Sentinel-2 scene, cloud leaves too few valid pixels, or the field/neighbourhood is too small.
+    Cloud and passes change within days, so such a result is reused only briefly; a real verdict (any other status) is cached normally."""
+    return isinstance(result, dict) and result.get("status") == "insufficient_evidence"
+
+
 def crop_profile_degraded(profile: Any) -> bool:
     """crop_suitability.sample_location_profile: any missing month of rain or temperature, or a missing cropland fraction
     (the optional cropland job swallows its failure), means the profile is incomplete. `irrigated_cropland_share` may be

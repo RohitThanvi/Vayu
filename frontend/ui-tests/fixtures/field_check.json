@@ -1,0 +1,544 @@
+{
+ "fc_insufficient": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed.",
+   "Not enough evidence is different from 'fine': try again after the next clear Sentinel-2 pass."
+  ],
+  "evidence": {
+   "field_pixels": 0,
+   "neighbour_pixels": 0,
+   "notes": [
+    "No Sentinel-2 scene over the field between 2026-11-23 and 2026-12-08: there is nothing recent to compare.",
+    "Only 0 valid 20 m pixel(s) fall inside the field; at least 4 (about 0.16 ha) are needed for a field-level statement.",
+    "Only 0 valid neighbouring cropland pixels within 2000 m (ESA WorldCover v200 (2021), cropland class 40); at least 200 are needed to say what the neighbours look like."
+   ],
+   "quality": "insufficient",
+   "scenes_current": 0,
+   "scenes_previous": 3,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 0,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 3,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": null,
+    "field_change": null,
+    "field_value": null,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": null,
+     "neighbours_declining": null,
+     "patchy": null,
+     "relative_drop": null
+    },
+    "index": "NDRE",
+    "neighbour_change": null,
+    "neighbour_median": null,
+    "position": null,
+    "share_of_field_below_neighbours_low": null,
+    "signal": null
+   },
+   "ndvi": {
+    "change_vs_neighbours": null,
+    "field_change": null,
+    "field_value": null,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": null,
+     "neighbours_declining": null,
+     "patchy": null,
+     "relative_drop": null
+    },
+    "index": "NDVI",
+    "neighbour_change": null,
+    "neighbour_median": null,
+    "position": null,
+    "share_of_field_below_neighbours_low": null,
+    "signal": null
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 0,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [],
+  "scout_advice": [],
+  "status": "insufficient_evidence",
+  "summary": "Not enough clear satellite evidence for this field. This is NOT a sign that the field is fine.",
+  "validated": false
+ },
+ "fc_limited": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed.",
+   "Evidence is limited for this window (see evidence notes)."
+  ],
+  "evidence": {
+   "field_pixels": 60,
+   "neighbour_pixels": 900,
+   "notes": [
+    "No Sentinel-2 scene in the previous window (2026-11-08 to 2026-11-23), so 'change since the previous window' could not be compared; the verdict rests on the neighbour comparison only."
+   ],
+   "quality": "limited",
+   "scenes_current": 3,
+   "scenes_previous": 0,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 3,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 0,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": null,
+    "field_change": null,
+    "field_value": 0.2,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": true,
+     "neighbours_declining": null,
+     "patchy": true,
+     "relative_drop": null
+    },
+    "index": "NDRE",
+    "neighbour_change": null,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": null,
+     "band": "below_p5"
+    },
+    "share_of_field_below_neighbours_low": 0.5,
+    "signal": true
+   },
+   "ndvi": {
+    "change_vs_neighbours": null,
+    "field_change": null,
+    "field_value": 0.2,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": true,
+     "neighbours_declining": null,
+     "patchy": true,
+     "relative_drop": null
+    },
+    "index": "NDVI",
+    "neighbour_change": null,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": null,
+     "band": "below_p5"
+    },
+    "share_of_field_below_neighbours_low": 0.5,
+    "signal": true
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 900,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [
+   "water stress or an irrigation problem",
+   "nutrient deficiency",
+   "waterlogging",
+   "pests or disease",
+   "a different crop, variety, sowing date, harvest or ploughing time from the neighbouring fields"
+  ],
+  "scout_advice": [
+   "Walk the field and start with the lowest-looking patches (the share of the field below its neighbours is shown below).",
+   "Compare those patches with a healthy part of the same field, and look at roots, leaves and soil moisture.",
+   "Check irrigation, drainage, nutrition and for signs of pests or disease; if unsure, ask your local agriculture extension office (for example the Krishi Vigyan Kendra)."
+  ],
+  "status": "field_stands_out",
+  "summary": "The field stands out from the fields around it on both vegetation indices. A satellite cannot say why. Go and look at it.",
+  "validated": false
+ },
+ "fc_none": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed."
+  ],
+  "evidence": {
+   "field_pixels": 60,
+   "neighbour_pixels": 900,
+   "notes": [],
+   "quality": "ok",
+   "scenes_current": 3,
+   "scenes_previous": 3,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 3,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 3,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": 0.0,
+    "field_change": -0.02,
+    "field_value": 0.42,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": false,
+     "neighbours_declining": false,
+     "patchy": false,
+     "relative_drop": false
+    },
+    "index": "NDRE",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": 60.0,
+     "band": "p50_p75"
+    },
+    "share_of_field_below_neighbours_low": 0.08,
+    "signal": false
+   },
+   "ndvi": {
+    "change_vs_neighbours": 0.0,
+    "field_change": -0.02,
+    "field_value": 0.42,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": false,
+     "neighbours_declining": false,
+     "patchy": false,
+     "relative_drop": false
+    },
+    "index": "NDVI",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": 60.0,
+     "band": "p50_p75"
+    },
+    "share_of_field_below_neighbours_low": 0.08,
+    "signal": false
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 900,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [],
+  "scout_advice": [],
+  "status": "no_field_specific_signal",
+  "summary": "In this satellite data the field does not stand out from its neighbours. That does not rule out pests, disease or other problems: early or small symptoms are often invisible at 20 m, and a field that looks like its neighbours can be stressed in the same way.",
+  "validated": false
+ },
+ "fc_regional": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed."
+  ],
+  "evidence": {
+   "field_pixels": 60,
+   "neighbour_pixels": 900,
+   "notes": [],
+   "quality": "ok",
+   "scenes_current": 3,
+   "scenes_previous": 3,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 3,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 3,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": 0.01,
+    "field_change": -0.11,
+    "field_value": 0.31,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": false,
+     "neighbours_declining": true,
+     "patchy": false,
+     "relative_drop": false
+    },
+    "index": "NDRE",
+    "neighbour_change": -0.12,
+    "neighbour_median": 0.3,
+    "position": {
+     "approx_percentile": 55.0,
+     "band": "p50_p75"
+    },
+    "share_of_field_below_neighbours_low": 0.08,
+    "signal": false
+   },
+   "ndvi": {
+    "change_vs_neighbours": 0.01,
+    "field_change": -0.11,
+    "field_value": 0.31,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": false,
+     "neighbours_declining": true,
+     "patchy": false,
+     "relative_drop": false
+    },
+    "index": "NDVI",
+    "neighbour_change": -0.12,
+    "neighbour_median": 0.3,
+    "position": {
+     "approx_percentile": 55.0,
+     "band": "p50_p75"
+    },
+    "share_of_field_below_neighbours_low": 0.08,
+    "signal": false
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 900,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [],
+  "scout_advice": [],
+  "status": "regional_decline_only",
+  "summary": "The field is not unusual, but the fields around it are declining too: more likely a regional effect (weather, season or harvest timing) than something specific to this field.",
+  "validated": false
+ },
+ "fc_stands_out": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed."
+  ],
+  "evidence": {
+   "field_pixels": 60,
+   "neighbour_pixels": 900,
+   "notes": [],
+   "quality": "ok",
+   "scenes_current": 3,
+   "scenes_previous": 3,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 3,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 3,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": -0.18,
+    "field_change": -0.2,
+    "field_value": 0.2,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": true,
+     "neighbours_declining": false,
+     "patchy": true,
+     "relative_drop": true
+    },
+    "index": "NDRE",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": null,
+     "band": "below_p5"
+    },
+    "share_of_field_below_neighbours_low": 0.5,
+    "signal": true
+   },
+   "ndvi": {
+    "change_vs_neighbours": -0.18,
+    "field_change": -0.2,
+    "field_value": 0.2,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": true,
+     "neighbours_declining": false,
+     "patchy": true,
+     "relative_drop": true
+    },
+    "index": "NDVI",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": null,
+     "band": "below_p5"
+    },
+    "share_of_field_below_neighbours_low": 0.5,
+    "signal": true
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 900,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [
+   "water stress or an irrigation problem",
+   "nutrient deficiency",
+   "waterlogging",
+   "pests or disease",
+   "a different crop, variety, sowing date, harvest or ploughing time from the neighbouring fields"
+  ],
+  "scout_advice": [
+   "Walk the field and start with the lowest-looking patches (the share of the field below its neighbours is shown below).",
+   "Compare those patches with a healthy part of the same field, and look at roots, leaves and soil moisture.",
+   "Check irrigation, drainage, nutrition and for signs of pests or disease; if unsure, ask your local agriculture extension office (for example the Krishi Vigyan Kendra)."
+  ],
+  "status": "field_stands_out",
+  "summary": "The field stands out from the fields around it on both vegetation indices. A satellite cannot say why. Go and look at it.",
+  "validated": false
+ },
+ "fc_weak": {
+  "as_of": "2026-12-07",
+  "cannot_diagnose": true,
+  "caveats": [
+   "A SATELLITE CANNOT DIAGNOSE: it sees how green the field is, not why. Water stress, nutrient shortage, waterlogging, pests and disease can look the same. This tool never says 'disease' or 'pest'.",
+   "The neighbours are cropland, not necessarily the same crop. A field sown, harvested, ploughed or irrigated at a different time, or growing a different crop or variety, looks like a stressed one.",
+   "Neighbouring cropland is taken from ESA WorldCover v200 (2021), cropland class 40; land use may have changed since 2021.",
+   "Pixels are 20 m: early or small symptoms, and fields of a few tenths of a hectare, are mostly invisible or mixed with their surroundings. Looking like the neighbours is not proof of health.",
+   "The thresholds (neighbourhood size, 'lowest tenth', patchy share, relative drop) are design choices, not published or tuned values, and this tool has not been validated against field scouting reports, so no accuracy is claimed."
+  ],
+  "evidence": {
+   "field_pixels": 60,
+   "neighbour_pixels": 900,
+   "notes": [],
+   "quality": "ok",
+   "scenes_current": 3,
+   "scenes_previous": 3,
+   "windows": {
+    "current": {
+     "end_excl": "2026-12-08",
+     "scenes": 3,
+     "start": "2026-11-23"
+    },
+    "previous": {
+     "end_excl": "2026-11-23",
+     "scenes": 3,
+     "start": "2026-11-08"
+    }
+   }
+  },
+  "field_area_ha": 2.0,
+  "indices": {
+   "ndre": {
+    "change_vs_neighbours": -0.18,
+    "field_change": -0.2,
+    "field_value": 0.2,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": true,
+     "neighbours_declining": false,
+     "patchy": true,
+     "relative_drop": true
+    },
+    "index": "NDRE",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": null,
+     "band": "below_p5"
+    },
+    "share_of_field_below_neighbours_low": 0.5,
+    "signal": true
+   },
+   "ndvi": {
+    "change_vs_neighbours": 0.0,
+    "field_change": -0.02,
+    "field_value": 0.42,
+    "flags": {
+     "in_lowest_tenth_of_neighbours": false,
+     "neighbours_declining": false,
+     "patchy": false,
+     "relative_drop": false
+    },
+    "index": "NDVI",
+    "neighbour_change": -0.02,
+    "neighbour_median": 0.4,
+    "position": {
+     "approx_percentile": 60.0,
+     "band": "p50_p75"
+    },
+    "share_of_field_below_neighbours_low": 0.08,
+    "signal": false
+   }
+  },
+  "method": "Sentinel-2 SR ... (fixture)",
+  "neighbours": {
+   "land_cover": "ESA WorldCover v200 (2021), cropland class 40",
+   "pixels": 900,
+   "radius_m": 2000
+  },
+  "possible_causes_not_distinguished": [
+   "water stress or an irrigation problem",
+   "nutrient deficiency",
+   "waterlogging",
+   "pests or disease",
+   "a different crop, variety, sowing date, harvest or ploughing time from the neighbouring fields"
+  ],
+  "scout_advice": [
+   "Walk the field and start with the lowest-looking patches (the share of the field below its neighbours is shown below).",
+   "Compare those patches with a healthy part of the same field, and look at roots, leaves and soil moisture.",
+   "Check irrigation, drainage, nutrition and for signs of pests or disease; if unsure, ask your local agriculture extension office (for example the Krishi Vigyan Kendra)."
+  ],
+  "status": "weak_signal",
+  "summary": "One of the two vegetation indices puts the field apart from its neighbours and the other does not: a weak, unconfirmed signal. Worth a look if you were already concerned.",
+  "validated": false
+ }
+}

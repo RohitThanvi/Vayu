@@ -796,9 +796,90 @@ export function PathwayTab({ apiUrl, drawnAOI, onSetPointPickHandler }) {
   );
 }
 
+// Field check: one field against the cropland around it. It can say a field STANDS OUT from its neighbours; it never says why, and no verdict is drawn in green
+// (colour must not read as "healthy"). "Not enough evidence" is its own state and is never shown as fine. See services/agri/field_check_math.py.
+const FIELD_CHECK_VERDICT = {
+  field_stands_out: { title: 'Stands out from its neighbours', color: '#e0a23c' },
+  weak_signal: { title: 'Weak, unconfirmed signal', color: '#e0c23c' },
+  no_field_specific_signal: { title: 'No field-specific signal', color: S.text2 },
+  regional_decline_only: { title: 'Regional change, not specific to this field', color: S.accent },
+  insufficient_evidence: { title: 'Not enough evidence', color: '#b8b8c0' },
+};
+
+const fcNum = (v, nd = 3) => (v == null ? 'no data' : (Math.abs(v) < 0.0005 ? '0.000' : v.toFixed(nd)));
+const fcSigned = (v) => (v == null ? 'no data' : `${v > 0 ? '+' : ''}${v.toFixed(3)}`);
+const fcPosition = (p) => {
+  if (!p) return 'no data';
+  if (p.approx_percentile != null) return `percentile ~${Math.round(p.approx_percentile)} among its neighbours`;
+  return p.band.startsWith('below_p') ? `in the lowest ${p.band.replace('below_p', '')}% of its neighbours` : `in the top ${100 - Number(p.band.replace('above_p', ''))}% of its neighbours`;
+};
+
+function FieldCheckIndex({ a }) {
+  const f = a.flags || {};
+  const tags = [];
+  if (f.in_lowest_tenth_of_neighbours) tags.push('in the lowest tenth of its neighbours');
+  if (f.patchy) tags.push(`patchy: ${Math.round((a.share_of_field_below_neighbours_low || 0) * 100)}% of the field is below its neighbours' lowest tenth`);
+  if (f.relative_drop) tags.push(`falling faster than its neighbours (${fcSigned(a.change_vs_neighbours)})`);
+  if (f.neighbours_declining) tags.push('neighbours are declining too');
+  return (
+    <div data-fc-index={a.index.toLowerCase()} style={{ background: S.surface2, border: `1px solid ${S.border}`, borderRadius: 4, padding: '8px 10px', marginBottom: 8 }}>
+      <div style={{ fontSize: 12, color: S.accent, marginBottom: 4 }}>{a.index}</div>
+      <StatRow label="Field (median)" value={fcNum(a.field_value)} />
+      <StatRow label="Neighbours (median)" value={fcNum(a.neighbour_median)} />
+      <StatRow label="Position" value={fcPosition(a.position)} />
+      <StatRow label="Change since previous window — field / neighbours" value={`${fcSigned(a.field_change)} / ${fcSigned(a.neighbour_change)}`} />
+      <StatRow label="Share of the field below its neighbours' lowest tenth" value={a.share_of_field_below_neighbours_low == null ? 'no data' : `${Math.round(a.share_of_field_below_neighbours_low * 100)}%`} />
+      {tags.length > 0 && <div data-fc-flags style={{ fontSize: 10.5, color: '#e0c23c', marginTop: 4, lineHeight: 1.4 }}>{tags.join(' · ')}</div>}
+    </div>
+  );
+}
+
+export function FieldCheckTab({ apiUrl, drawnAOI }) {
+  const { run, loading, error, result } = useAgriFetch(apiUrl, 'field-check');
+  const v = result && (FIELD_CHECK_VERDICT[result.status] || { title: result.status, color: S.text2 });
+  return (
+    <div style={{ display: 'flex', gap: 16 }}>
+      <ControlsPanel>
+        <div style={{ fontSize: 10.5, color: S.text3, lineHeight: 1.5, marginBottom: 10 }}>
+          Does this field stand out from the cropland around it? Compares its latest Sentinel-2 red-edge (NDRE) and NDVI with the fields within 2 km. It cannot tell you why — it never diagnoses pests or disease.
+        </div>
+        <RunButton onClick={() => drawnAOI && run({ aoi_geojson: drawnAOI })} disabled={loading || !drawnAOI} loading={loading} label="CHECK THIS FIELD" loadingLabel="CHECKING..." />
+        {!drawnAOI && <div style={{ fontSize: 10, color: '#e0c23c', marginTop: 8 }}>Draw one field on the map first (at most 100 ha).</div>}
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </ControlsPanel>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {!result && !loading && <div style={{ fontSize: 11.5, color: S.text3, fontStyle: 'italic', marginTop: 20 }}>Draw a single field and check it against its neighbours.</div>}
+        {result && (
+          <div data-testid="field-check-result">
+            <div data-field-check-status={result.status} style={{ padding: '10px 14px', background: S.surface2, border: `1px solid ${v.color}`, borderRadius: 6, marginBottom: 10 }}>
+              <span style={{ fontSize: 15, fontFamily: S.mono, fontWeight: 700, color: v.color, textTransform: 'uppercase' }}>{v.title}</span>
+              <span style={{ fontSize: 11, color: S.text3, marginLeft: 10 }}>as of {result.as_of} · {result.field_area_ha} ha</span>
+              <div style={{ fontSize: 11.5, color: S.text2, lineHeight: 1.5, marginTop: 6 }}>{result.summary}</div>
+            </div>
+            {result.evidence.notes.map((n, i) => <div key={i} data-fc-note style={{ fontSize: 10.5, color: '#e0c23c', marginBottom: 4, lineHeight: 1.4 }}>{n}</div>)}
+            <div style={{ fontSize: 10.5, color: S.text3, marginBottom: 8 }}>
+              Evidence: {result.evidence.quality} · field pixels {result.evidence.field_pixels} · neighbouring cropland pixels {result.evidence.neighbour_pixels} · scenes {result.evidence.scenes_current ?? 0} now / {result.evidence.scenes_previous ?? 0} before
+            </div>
+            {Object.values(result.indices).map((a) => <FieldCheckIndex key={a.index} a={a} />)}
+            {result.scout_advice.length > 0 && (
+              <div data-fc-scout style={{ fontSize: 11, color: S.text2, lineHeight: 1.5, marginBottom: 8 }}>
+                <div style={{ color: S.accent, marginBottom: 2 }}>What to do</div>
+                {result.scout_advice.map((t, i) => <div key={i}>• {t}</div>)}
+                <div style={{ color: S.text3, marginTop: 6 }}>Possible causes this tool cannot tell apart: {result.possible_causes_not_distinguished.join('; ')}.</div>
+              </div>
+            )}
+            {result.caveats.map((c, i) => <div key={i} style={{ fontSize: 10, color: S.text3, marginTop: 4, lineHeight: 1.4 }}>• {c}</div>)}
+            <div style={{ fontSize: 10, color: S.text3, lineHeight: 1.5, marginTop: 8 }}>{result.method}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AgriIntelBar({ apiUrl, drawnAOI, pointPickActive, onSetPointPickHandler, isMobile }) {
   const [open, setOpen] = useState(true);
-  const [view, setView] = useState('groundwater'); // 'groundwater' | 'analysis' | 'phenology' | 'irrigation' | 'cropextent' | 'cropsuit' | 'pathway'
+  const [view, setView] = useState('groundwater'); // 'groundwater' | 'analysis' | 'phenology' | 'irrigation' | 'fieldcheck' | 'cropextent' | 'cropsuit' | 'pathway'
 
   // Stop any active point-picking if the user collapses the bar or
   // switches away from the ML Extent tab — no reason to keep the map in
@@ -821,7 +902,7 @@ export default function AgriIntelBar({ apiUrl, drawnAOI, pointPickActive, onSetP
 
       {open && (
         <div style={{ display: 'flex', gap: 2, padding: '6px 16px 0', borderBottom: `1px solid ${S.border}`, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          {[['groundwater', 'Groundwater'], ['analysis', 'Analysis'], ['phenology', 'Crop Stage'], ['irrigation', 'Irrigation'], ['cropextent', 'ML Extent'], ['cropsuit', 'Crops'], ['pathway', 'Grow It']].map(([id, label]) => (
+          {[['groundwater', 'Groundwater'], ['analysis', 'Analysis'], ['phenology', 'Crop Stage'], ['irrigation', 'Irrigation'], ['fieldcheck', 'Field Check'], ['cropextent', 'ML Extent'], ['cropsuit', 'Crops'], ['pathway', 'Grow It']].map(([id, label]) => (
             <button key={id} onClick={() => setView(id)} style={{
               background: 'none', border: 'none', borderBottom: view === id ? `2px solid ${S.accent}` : '2px solid transparent',
               color: view === id ? S.accent : S.text3, fontFamily: S.mono, fontSize: 11.5, letterSpacing: 1, textTransform: 'uppercase',
@@ -839,6 +920,7 @@ export default function AgriIntelBar({ apiUrl, drawnAOI, pointPickActive, onSetP
           {view === 'analysis' && <AnalysisTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
           {view === 'phenology' && <PhenologyTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
           {view === 'irrigation' && <IrrigationTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
+          {view === 'fieldcheck' && <FieldCheckTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
           {view === 'cropsuit' && <CropSuitabilityTab apiUrl={apiUrl} drawnAOI={drawnAOI} onSetPointPickHandler={onSetPointPickHandler} />}
           {view === 'pathway' && <PathwayTab apiUrl={apiUrl} drawnAOI={drawnAOI} onSetPointPickHandler={onSetPointPickHandler} />}
           {view === 'cropextent' && <CropExtentTab apiUrl={apiUrl} drawnAOI={drawnAOI} pointPickActive={pointPickActive} onSetPointPickHandler={onSetPointPickHandler} />}

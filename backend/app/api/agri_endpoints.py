@@ -15,6 +15,7 @@ from ..services.agri.whatsapp import build_twiml_reply, handle_inbound_message
 from ..services.agri.phenology import compute_phenology
 from ..services.agri.crop_stages import supported_crops
 from ..services.agri.irrigation_advisory import compute_irrigation_advisory
+from ..services.agri.field_check import compute_field_check
 from ..services.agri import crop_pathways, crop_suitability, pathway_pdf, pathway_plan, risk_assessment, risk_pdf
 from ..services.satellite_imagery import (get_groundwater_thumbnail, get_lst_thumbnail, get_ndvi_thumbnail, get_nddi_thumbnail, get_optical_thumbnail, get_precipitation_thumbnail,
                                           get_soil_moisture_thumbnail)
@@ -100,6 +101,11 @@ class PhenologyRequest(BaseModel):
     aoi_geojson: Dict[str, Any]
     as_of: Optional[str] = None
     months_back: int = 12
+
+
+class FieldCheckRequest(BaseModel):
+    aoi_geojson: Dict[str, Any]
+    as_of: Optional[str] = None
 
 
 class CropExtentRequest(BaseModel):
@@ -528,6 +534,24 @@ async def irrigation_advisory(req: IrrigationAdvisoryRequest):
     except Exception as e:
         logger.error(f"irrigation_advisory endpoint failed: {e}", exc_info=True)
         raise HTTPException(status_code=422, detail=f"Irrigation advisory failed: {e}")
+
+
+@router.post("/field-check", summary="One field against the cropland around it: does it stand out? Never says why (no pest or disease diagnosis)")
+async def field_check(req: FieldCheckRequest):
+    """Sentinel-2 NDRE and NDVI for the field against the neighbouring cropland (see services/agri/field_check_math.py for exactly what this does and does not claim).
+    A result of "insufficient_evidence" (no scene, cloud, or too few pixels) is cached only briefly by cache_policy.field_check_degraded: the next clear pass changes it."""
+    try:
+        key = {"aoi": req.aoi_geojson, "as_of": _effective_as_of(req.as_of)}
+        return await asyncio.to_thread(
+            cached_compute, "agri_field_check", key,
+            lambda: compute_field_check(req.aoi_geojson, req.as_of),
+            DEFAULT_TTL_SECONDS, degraded=cache_policy.field_check_degraded,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        logger.error(f"field_check endpoint failed: {e}", exc_info=True)
+        raise HTTPException(status_code=422, detail=f"Field check failed: {e}")
 
 
 @router.post("/crop-extent", summary="ML crop-extent classification (Random Forest) for an AOI — thin Agri wrapper around Spectra's supervised_classification")

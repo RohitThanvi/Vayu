@@ -100,3 +100,18 @@ GRACE_STALE_DAYS = 180              # ESTIMATE: a GRACE record whose last month 
 ALERT_CRITICAL_CODES = {"usdm": (4, 5), "kogan": (3, 4)}     # VAYU convention on published classes: the top TWO classes of the US Drought Monitor (D3 extreme, D4 exceptional) or Kogan (severe, extreme) raise a CRITICAL alert
 ALERT_ELEVATED_CODES = {"usdm": (2, 3), "kogan": (1, 2)}     # the next two classes down (USDM D1 moderate, D2 severe; Kogan mild, moderate) raise an ELEVATED alert. USDM D0 'abnormally dry' raises none. The class limits are published; the grouping into two alert levels is VAYU's.
 STALE_INDICATOR_DAYS = GRACE_STALE_DAYS
+
+# ---- field check (field_check.py / field_check_math.py): one field against the cropland around it
+# These are design choices, NOT measurements and NOT published thresholds; nothing here has been tuned on, or validated against, field scouting reports.
+FIELD_CHECK_WINDOW_DAYS = 15        # ESTIMATE: length of each Sentinel-2 composite window (current and the one before it). Sentinel-2 revisits about every 5 days, so a window holds a few scenes before cloud masking
+FIELD_CHECK_PEER_BUFFER_M = 2000    # ESTIMATE: radius of the neighbourhood the field is compared with. Wide enough to hold many fields, narrow enough to share weather and (mostly) the same crop calendar
+FIELD_CHECK_MAX_FIELD_HA = 100.0    # ESTIMATE: larger areas are not "a field"; the comparison would mix many fields (the tool asks for a single field)
+FIELD_CHECK_SCALE_M = 20            # Sentinel-2 red-edge band B5 is 20 m, so NDRE (and NDVI, for a like-for-like pair) are reduced at 20 m
+FIELD_CHECK_MIN_FIELD_PIXELS = 4    # ESTIMATE: fewer valid 20 m pixels (about 0.16 ha) than this is too small for a field-level statement
+FIELD_CHECK_MIN_PEER_PIXELS = 200   # ESTIMATE: fewer valid neighbouring cropland pixels than this (about 8 ha) is too few to say what the neighbours look like
+FIELD_CHECK_LOW_PERCENTILE = 10     # ESTIMATE: "lowest tenth of the neighbours" (the percentile the field's pixels are counted against; must be one of the percentiles reduced, see FIELD_CHECK_PERCENTILES)
+FIELD_CHECK_PERCENTILES = (5, 10, 25, 50, 75, 90)
+FIELD_CHECK_PATCH_SHARE = 0.25      # ESTIMATE: if at least this share of the field's own pixels fall below the neighbours' low percentile (10% would be expected if it looked like them) it is called patchy
+FIELD_CHECK_REL_DROP = 0.05         # ESTIMATE: index units (NDRE/NDVI) by which the field's change since the previous window must be worse than the neighbours' median change to count as a relative drop
+FIELD_CHECK_REGIONAL_DROP = 0.05    # ESTIMATE: index units by which the neighbours' own median must have fallen for the change to be called regional (weather, season or harvest affecting everyone)
+FIELD_CHECK_LANDCOVER = "ESA WorldCover v200 (2021), cropland class 40"   # the peers are cropland as mapped in 2021, not necessarily cropland today

@@ -81,7 +81,7 @@ def test_fingerprint_is_stable_order_independent_and_sensitive_to_content():
 
 # ------------------------------------------------------------------------------------------------ every cached agri tool has a declared policy
 PARTIAL_TOOLS = {"agri_risk_score": "risk_score_degraded", "agri_drought_trend": "drought_trend_degraded", "agri_irrigation_advisory_v2": "irrigation_degraded",
-                 "agri_crop_profile": "crop_profile_degraded", "agri_risk_assessment_v2": "risk_assessment_degraded"}
+                 "agri_crop_profile": "crop_profile_degraded", "agri_risk_assessment_v2": "risk_assessment_degraded", "agri_field_check": "field_check_degraded"}
 DETERMINISTIC_TOOLS = {"agri_baseline", "agri_groundwater_trend", "agri_phenology", "agri_ndvi_trend", "agri_crop_extent"}   # failures raise; "no data" outcomes are stable facts
 
 
