@@ -2864,19 +2864,28 @@ def _ocean_layers(region, start: str, end_excl: str, cur: Dict[str, Any]) -> Dic
     cstats, _ = reduce_stats(contrast, region, ee.Reducer.percentile([50, 90]), om.PIXEL_M)
     c50, c90 = cstats.get("sst_contrast_p50"), cstats.get("sst_contrast_p90")
 
-    def layer(img, lo, hi, palette):
+    legends: Dict[str, Optional[Dict[str, Any]]] = {}
+
+    def layer(key, img, lo, hi, palette, title, unit):
         if lo is None or hi is None or hi <= lo:
+            legends[key] = None
             return None          # no honest stretch to draw with: leave the layer out rather than invent one
+        # The legend is built from the very numbers the tiles are drawn with, so the colour bar on the map can never disagree with the colours.
+        legends[key] = {"title": title, "unit": unit, "min": lo, "max": hi, "palette": list(palette),
+                        "note": "Linear colour scale between the area's 10th and 90th percentile; values outside are drawn in the end colours. Display only." if key != "contrast"
+                        else "Linear colour scale from 0 to the area's 90th percentile of contrast; stronger is brighter. Display only."}
         return _tile_layer(img, {"min": lo, "max": hi, "palette": palette})
 
-    return {
-        "chl_layer": layer(chl, cur.get("chl_p10"), cur.get("chl_p90"), OCEAN_CHL_PALETTE),
-        "sst_layer": layer(sst, cur.get("sst_p10"), cur.get("sst_p90"), OCEAN_SST_PALETTE),
-        "contrast_layer": layer(contrast, 0, c90, OCEAN_CONTRAST_PALETTE),
+    out = {
+        "chl_layer": layer("chl", chl, cur.get("chl_p10"), cur.get("chl_p90"), OCEAN_CHL_PALETTE, "Chlorophyll-a", "mg/m\u00b3"),
+        "sst_layer": layer("sst", sst, cur.get("sst_p10"), cur.get("sst_p90"), OCEAN_SST_PALETTE, "Sea-surface temperature", "\u00b0C"),
+        "contrast_layer": layer("contrast", contrast, 0, c90, OCEAN_CONTRAST_PALETTE, "Local SST contrast (3 x 3 pixels)", "\u00b0C"),
         "strongest_layer": _tile_layer(contrast.gte(c90).selfMask(), {"min": 0, "max": 1, "palette": OCEAN_STRONGEST_PALETTE}) if c90 is not None and c90 > 0 else None,
         "contrast": {"p50": None if c50 is None else round(c50, 3), "p90": None if c90 is None else round(c90, 3)},
         "download_url": _download_url(chl.addBands(sst).addBands(contrast), region, scale=om.PIXEL_M),
     }
+    out.update({"chl_legend": legends["chl"], "sst_legend": legends["sst"], "contrast_legend": legends["contrast"]})
+    return out
 
 
 def _ocean_history(region, windows: Dict[int, Optional[tuple]]) -> Dict[int, Optional[Dict[str, Any]]]:
@@ -2934,17 +2943,17 @@ def compute_ocean_productivity(aoi: Dict, start_date: str, end_date: str) -> Dic
         "window": {"start": cur_s, "end_requested": end_date, "end_used": plan["effective_end"], "days": plan["days"], "truncated_at_product_end": plan["truncated"]},
         "chlorophyll": {
             "unit": "mg/m^3", "median": num_or_none(cur["chl_median"], 4), "p10": num_or_none(cur.get("chl_p10"), 4), "p90": num_or_none(cur.get("chl_p90"), 4),
-            "valid_pixels": cur["chl_pixels"], "anomaly": chl_a, "map_layer": layers["chl_layer"],
+            "valid_pixels": cur["chl_pixels"], "anomaly": chl_a, "map_layer": layers["chl_layer"], "map_legend": layers["chl_legend"],
             "display_stretch": "AOI 10th to 90th percentile (display only)",
         },
         "sst": {
             "unit": "degrees C", "median": num_or_none(cur["sst_median"], 2), "p10": num_or_none(cur.get("sst_p10"), 2), "p90": num_or_none(cur.get("sst_p90"), 2),
-            "valid_pixels": cur["sst_pixels"], "anomaly": sst_a, "map_layer": layers["sst_layer"],
+            "valid_pixels": cur["sst_pixels"], "anomaly": sst_a, "map_layer": layers["sst_layer"], "map_legend": layers["sst_legend"],
             "display_stretch": "AOI 10th to 90th percentile (display only)",
         },
         "thermal_contrast": {
             "unit": "degrees C between the warmest and coolest pixel within a 3 x 3 pixel (about 14 km) neighbourhood",
-            "p50": layers["contrast"]["p50"], "p90": layers["contrast"]["p90"], "map_layer": layers["contrast_layer"],
+            "p50": layers["contrast"]["p50"], "p90": layers["contrast"]["p90"], "map_layer": layers["contrast_layer"], "map_legend": layers["contrast_legend"],
             "strongest_layer": layers["strongest_layer"], "strongest_note": f"Marks the top {int(om.FRONT_TOP_SHARE * 100)}% of THIS AOI by contrast: a relative overlay, not an absolute front threshold.",
         },
         "coverage": {

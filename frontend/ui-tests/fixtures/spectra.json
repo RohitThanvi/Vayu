@@ -527,6 +527,20 @@
    "map_layer": {
     "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
    },
+   "map_legend": {
+    "max": 0.9,
+    "min": 0.2,
+    "note": "Linear colour scale between the area's 10th and 90th percentile; values outside are drawn in the end colours. Display only.",
+    "palette": [
+     "#440154",
+     "#3b528b",
+     "#21908d",
+     "#5dc863",
+     "#fde725"
+    ],
+    "title": "Chlorophyll-a",
+    "unit": "mg/m\u00b3"
+   },
    "median": 0.4,
    "p10": 0.2,
    "p90": 0.9,
@@ -577,6 +591,7 @@
    },
    "display_stretch": "AOI 10th to 90th percentile (display only)",
    "map_layer": null,
+   "map_legend": null,
    "median": null,
    "p10": null,
    "p90": null,
@@ -585,6 +600,7 @@
   },
   "thermal_contrast": {
    "map_layer": null,
+   "map_legend": null,
    "p50": null,
    "p90": null,
    "strongest_layer": null,
@@ -639,6 +655,20 @@
    "map_layer": {
     "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
    },
+   "map_legend": {
+    "max": 0.9,
+    "min": 0.2,
+    "note": "Linear colour scale between the area's 10th and 90th percentile; values outside are drawn in the end colours. Display only.",
+    "palette": [
+     "#440154",
+     "#3b528b",
+     "#21908d",
+     "#5dc863",
+     "#fde725"
+    ],
+    "title": "Chlorophyll-a",
+    "unit": "mg/m\u00b3"
+   },
    "median": 0.4,
    "p10": 0.2,
    "p90": 0.9,
@@ -691,6 +721,20 @@
    "map_layer": {
     "tile_url": "https://tiles.example/sst/{z}/{x}/{y}"
    },
+   "map_legend": {
+    "max": 29.4,
+    "min": 28.2,
+    "note": "n",
+    "palette": [
+     "#313695",
+     "#74add1",
+     "#ffffbf",
+     "#f46d43",
+     "#a50026"
+    ],
+    "title": "Sea-surface temperature",
+    "unit": "\u00b0C"
+   },
    "median": 28.9,
    "p10": 28.2,
    "p90": 29.4,
@@ -700,6 +744,20 @@
   "thermal_contrast": {
    "map_layer": {
     "tile_url": "https://tiles.example/k/{z}/{x}/{y}"
+   },
+   "map_legend": {
+    "max": 1.1,
+    "min": 0,
+    "note": "n",
+    "palette": [
+     "#0b0b2b",
+     "#5b2a86",
+     "#d6336c",
+     "#ffd166",
+     "#ffffff"
+    ],
+    "title": "Local SST contrast (3 x 3 pixels)",
+    "unit": "\u00b0C"
    },
    "p50": 0.4,
    "p90": 1.1,
@@ -757,6 +815,20 @@
    "map_layer": {
     "tile_url": "https://tiles.example/chl/{z}/{x}/{y}"
    },
+   "map_legend": {
+    "max": 0.9,
+    "min": 0.2,
+    "note": "Linear colour scale between the area's 10th and 90th percentile; values outside are drawn in the end colours. Display only.",
+    "palette": [
+     "#440154",
+     "#3b528b",
+     "#21908d",
+     "#5dc863",
+     "#fde725"
+    ],
+    "title": "Chlorophyll-a",
+    "unit": "mg/m\u00b3"
+   },
    "median": 0.4,
    "p10": 0.2,
    "p90": 0.9,
@@ -808,6 +880,20 @@
    "map_layer": {
     "tile_url": "https://tiles.example/sst/{z}/{x}/{y}"
    },
+   "map_legend": {
+    "max": 29.4,
+    "min": 28.2,
+    "note": "n",
+    "palette": [
+     "#313695",
+     "#74add1",
+     "#ffffbf",
+     "#f46d43",
+     "#a50026"
+    ],
+    "title": "Sea-surface temperature",
+    "unit": "\u00b0C"
+   },
    "median": 28.9,
    "p10": 28.2,
    "p90": 29.4,
@@ -817,6 +903,20 @@
   "thermal_contrast": {
    "map_layer": {
     "tile_url": "https://tiles.example/k/{z}/{x}/{y}"
+   },
+   "map_legend": {
+    "max": 1.1,
+    "min": 0,
+    "note": "n",
+    "palette": [
+     "#0b0b2b",
+     "#5b2a86",
+     "#d6336c",
+     "#ffd166",
+     "#ffffff"
+    ],
+    "title": "Local SST contrast (3 x 3 pixels)",
+    "unit": "\u00b0C"
    },
    "p50": 0.4,
    "p90": 1.1,

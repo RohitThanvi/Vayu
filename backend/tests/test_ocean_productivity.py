@@ -114,8 +114,11 @@ def test_iso_from_ms():
 # ------------------------------------------------------------------------------------------------ the tool, with its three Earth Engine functions replaced
 CUR = {"images": 28, "sampling": "aoi", "chl_median": 0.40, "chl_pixels": 120, "sst_median": 28.9, "sst_pixels": 118, "chl_p10": 0.2, "chl_p90": 0.9,
        "sst_p10": 28.2, "sst_p90": 29.4, "median_valid_days": 12}
+LEG_CHL = {"title": "Chlorophyll-a", "unit": "mg/m\u00b3", "min": 0.2, "max": 0.9, "palette": ["#440154", "#fde725"], "note": "n"}
+LEG_SST = {"title": "Sea-surface temperature", "unit": "\u00b0C", "min": 28.2, "max": 29.4, "palette": ["#313695", "#a50026"], "note": "n"}
+LEG_CON = {"title": "Local SST contrast (3 x 3 pixels)", "unit": "\u00b0C", "min": 0, "max": 1.1, "palette": ["#0b0b2b", "#ffffff"], "note": "n"}
 LAYERS = {"chl_layer": {"tile_url": "c"}, "sst_layer": {"tile_url": "s"}, "contrast_layer": {"tile_url": "k"}, "strongest_layer": {"tile_url": "t"},
-          "contrast": {"p50": 0.4, "p90": 1.1}, "download_url": "u"}
+          "chl_legend": LEG_CHL, "sst_legend": LEG_SST, "contrast_legend": LEG_CON, "contrast": {"p50": 0.4, "p90": 1.1}, "download_url": "u"}
 
 
 @pytest.fixture
@@ -160,6 +163,7 @@ def test_numbers_and_anomalies_flow_through_to_the_result(tool):
     assert r["window"] == {"start": START, "end_requested": END, "end_used": END, "days": 30, "truncated_at_product_end": False}
     c = r["chlorophyll"]
     assert c["median"] == 0.4 and c["unit"] == "mg/m^3" and c["p10"] == 0.2 and c["p90"] == 0.9 and c["valid_pixels"] == 120 and c["map_layer"] == {"tile_url": "c"}
+    assert c["map_legend"] == LEG_CHL and r["sst"]["map_legend"] == LEG_SST and r["thermal_contrast"]["map_legend"] == LEG_CON
     assert c["anomaly"] == om.chl_anomaly(0.40, CHL_HIST) and r["sst"]["anomaly"] == om.sst_anomaly(28.9, SST_HIST)
     assert r["sst"]["median"] == 28.9 and r["sst"]["unit"] == "degrees C" and r["sst"]["valid_pixels"] == 118
     t = r["thermal_contrast"]
@@ -213,8 +217,9 @@ def test_a_window_that_fails_once_is_retried_but_a_window_that_keeps_failing_rai
 
 
 def test_layers_the_helper_could_not_draw_are_passed_through_as_none(tool):
-    r, _ = tool(layers={**LAYERS, "chl_layer": None, "strongest_layer": None, "contrast": {"p50": None, "p90": None}, "contrast_layer": None})
+    r, _ = tool(layers={**LAYERS, "chl_layer": None, "chl_legend": None, "strongest_layer": None, "contrast": {"p50": None, "p90": None}, "contrast_layer": None, "contrast_legend": None})
     assert r["chlorophyll"]["map_layer"] is None and r["thermal_contrast"]["strongest_layer"] is None and r["thermal_contrast"]["p90"] is None
+    assert r["chlorophyll"]["map_legend"] is None and r["thermal_contrast"]["map_legend"] is None and r["sst"]["map_legend"] == LEG_SST      # no layer, no legend
 
 
 # ------------------------------------------------------------------------------------------------ the three Earth Engine functions, against stand-ins
@@ -300,9 +305,16 @@ def test_layers_use_a_metres_kernel_of_one_pixel_and_leave_out_what_has_no_hones
     assert out["contrast"] == {"p50": 0.4, "p90": 1.1} and out["download_url"] == "dl"
     assert [t["min"] for t in tiles] == [0.2, 28.2, 0, 0] and [t["max"] for t in tiles] == [0.9, 29.4, 1.1, 1]
     assert all(out[k] for k in ("chl_layer", "sst_layer", "contrast_layer", "strongest_layer"))
+    # the colour bar drawn on the map is built from the very numbers the tiles use, so it cannot disagree with the colours
+    for key, tile in (("chl_legend", tiles[0]), ("sst_legend", tiles[1]), ("contrast_legend", tiles[2])):
+        assert out[key]["min"] == tile["min"] and out[key]["max"] == tile["max"] and out[key]["palette"] == tile["palette"], key
+    assert out["chl_legend"]["title"] == "Chlorophyll-a" and out["chl_legend"]["unit"] == "mg/m\u00b3" and "10th and 90th percentile" in out["chl_legend"]["note"] and "Display only" in out["chl_legend"]["note"]
+    assert out["sst_legend"]["title"] == "Sea-surface temperature" and out["contrast_legend"]["title"] == "Local SST contrast (3 x 3 pixels)"
+    assert out["sst_legend"]["unit"] == "\u00b0C" and out["contrast_legend"]["min"] == 0 and "0 to the area's 90th percentile" in out["contrast_legend"]["note"]
     tiles.clear()
     out2 = g._ocean_layers(Poly(), "2025-03-01", "2025-03-31", {"chl_p10": None, "chl_p90": 0.9, "sst_p10": 28.0, "sst_p90": 28.0})
     assert out2["chl_layer"] is None and out2["sst_layer"] is None                  # no stretch, or a flat one: no layer rather than an invented range
+    assert out2["chl_legend"] is None and out2["sst_legend"] is None                # ...and no legend for a layer that is not drawn
 
 
 def test_layers_without_contrast_statistics_draw_no_contrast_overlays(monkeypatch):
@@ -312,6 +324,7 @@ def test_layers_without_contrast_statistics_draw_no_contrast_overlays(monkeypatc
     monkeypatch.setattr(g, "_download_url", lambda *a, **k: None)
     out = g._ocean_layers(Poly(), "2025-03-01", "2025-03-31", {"chl_p10": 0.2, "chl_p90": 0.9, "sst_p10": 28.2, "sst_p90": 29.4})
     assert out["contrast_layer"] is None and out["strongest_layer"] is None and out["contrast"] == {"p50": None, "p90": None} and out["download_url"] is None
+    assert out["contrast_legend"] is None and out["chl_legend"] is not None
     out0 = g._ocean_layers(Poly(), "2025-03-01", "2025-03-31", {})
     assert out0["chl_layer"] is None and out0["sst_layer"] is None
 

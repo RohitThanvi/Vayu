@@ -197,7 +197,8 @@ function SceneProvenance({ scenes, label = 'Scenes used' }) {
   );
 }
 
-function RasterControls({ mapLayer, downloadUrl, label, onShowOverlay, active, onActivate }) {
+// `legend` (optional, { title, unit, min, max, palette, note }) goes to the map with the overlay so the colours can be read as numbers; tools without one call onShowOverlay(url) exactly as before.
+function RasterControls({ mapLayer, downloadUrl, label, onShowOverlay, active, onActivate, legend }) {
   const hasMap = mapLayer?.tile_url && onShowOverlay;
   const hasDownload = !!downloadUrl;
   if (!hasMap && !hasDownload) return null;
@@ -205,7 +206,7 @@ function RasterControls({ mapLayer, downloadUrl, label, onShowOverlay, active, o
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
       {hasMap && (
         <button
-          onClick={() => { onShowOverlay(mapLayer.tile_url); onActivate?.(); }}
+          onClick={() => { if (legend) onShowOverlay(mapLayer.tile_url, { legend }); else onShowOverlay(mapLayer.tile_url); onActivate?.(); }}
           style={{
             display: 'flex', alignItems: 'center', gap: 5, fontSize: 10.5, fontFamily: S.mono,
             background: active ? 'rgba(201,168,106,0.14)' : 'rgba(126,184,212,0.08)',
@@ -767,7 +768,7 @@ function ResultView({ tool, result, onShowOverlay, activeLayerId, setActiveLayer
           <span>p10 {fmt(d.p10)}</span><span>p90 {fmt(d.p90)}</span><span>{d.valid_pixels} valid px</span>
         </div>
         <div data-ocean-anomaly={id} style={{ fontSize: 10.5, color: S.text2, lineHeight: 1.4, marginBottom: 4 }}>{anomaly(kind, d.anomaly)}</div>
-        <RasterControls mapLayer={d.map_layer} downloadUrl={null} label={title} onShowOverlay={onShowOverlay}
+        <RasterControls mapLayer={d.map_layer} legend={d.map_legend} downloadUrl={null} label={title} onShowOverlay={onShowOverlay}
           active={activeLayerId === `ocean_${id}`} onActivate={() => setActiveLayerId?.(`ocean_${id}`)} />
         <div style={{ fontSize: 9.5, color: S.text3, marginTop: 4 }}>Stretch: {d.display_stretch}</div>
       </div>
@@ -787,7 +788,7 @@ function ResultView({ tool, result, onShowOverlay, activeLayerId, setActiveLayer
             <span>median {fmt(tc.p50, '°C')}</span><span>90th pct {fmt(tc.p90, '°C')}</span>
           </div>
           <div style={{ fontSize: 10, color: S.text3, lineHeight: 1.4, marginBottom: 4 }}>Warmest minus coolest pixel within about 14 km. Stronger contrast is where a temperature front may lie; it is not proof of one.</div>
-          <RasterControls mapLayer={tc.map_layer} downloadUrl={null} label="contrast" onShowOverlay={onShowOverlay}
+          <RasterControls mapLayer={tc.map_layer} legend={tc.map_legend} downloadUrl={null} label="contrast" onShowOverlay={onShowOverlay}
             active={activeLayerId === 'ocean_contrast'} onActivate={() => setActiveLayerId?.('ocean_contrast')} />
           <RasterControls mapLayer={tc.strongest_layer} downloadUrl={null} label="strongest contrast" onShowOverlay={onShowOverlay}
             active={activeLayerId === 'ocean_strongest'} onActivate={() => setActiveLayerId?.('ocean_strongest')} />
@@ -1197,6 +1198,12 @@ export default function SpectraPanel({ apiUrl, drawnAOI, onShowOverlay, onClearO
           if (d.status === 'done') {
             clearInterval(pollRef.current);
             setResult(d.result); setJobId(data.request_id); setLoading(false); setActiveLayerId(null);
+            // Ocean Productivity: the chlorophyll-a concentration is the headline, so it goes onto the map (with its colour bar) as soon as the result arrives.
+            const chl = tool === 'ocean_productivity' ? d.result?.chlorophyll : null;
+            if (chl?.map_layer?.tile_url && onShowOverlay) {
+              if (chl.map_legend) onShowOverlay(chl.map_layer.tile_url, { legend: chl.map_legend }); else onShowOverlay(chl.map_layer.tile_url);
+              setActiveLayerId('ocean_chl');
+            }
           }
         } catch (e) {
           clearInterval(pollRef.current); setError(`Polling error: ${e.message}`); setLoading(false);
@@ -1205,7 +1212,7 @@ export default function SpectraPanel({ apiUrl, drawnAOI, onShowOverlay, onClearO
     } catch (e) {
       setError(`Failed to submit: ${e.message}`); setLoading(false);
     }
-  }, [apiUrl, drawnAOI, tool, startDate, endDate, selectedIndices, changeIndex, period1Start, period1End, period2Start, period2End, preStart, preEnd, postStart, postEnd, trainingSamples, numTrees, assessTool, referencePoints, polarization, frequency, timelapseLayer]);
+  }, [apiUrl, drawnAOI, tool, startDate, endDate, selectedIndices, changeIndex, period1Start, period1End, period2Start, period2End, preStart, preEnd, postStart, postEnd, trainingSamples, numTrees, assessTool, referencePoints, polarization, frequency, timelapseLayer, onShowOverlay]);
 
   // Fired by the 'View as ... timelapse' shortcut: state is set first, then run() (rebuilt with it) is called once.
   useEffect(() => { if (autoRun) { setAutoRun(false); run(); } }, [autoRun, run]);

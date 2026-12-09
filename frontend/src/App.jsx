@@ -5,6 +5,7 @@ import CommodityTicker from './components/CommodityTicker';
 import SupplyChainStatus from './components/SupplyChainStatus';
 import BusinessIntelBar from './components/BusinessIntelBar';
 import SpectraPanel from './components/SpectraPanel';
+import MapLegend from './components/MapLegend';
 import SpectraIntelBar from './components/SpectraIntelBar';
 import SubscribeWidget from './components/SubscribeWidget';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -2052,6 +2053,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   // time (unlike the satellite toggles, which can be layered). A new
   // call to showSpectraOverlay replaces whatever was on before.
   const spectraOverlayRef = useRef(null);
+  const [spectraLegend, setSpectraLegend] = useState(null);   // colour bar for the Spectra raster overlay on the map (null = none); set together with the overlay
   const aqiLayerRef     = useRef(null);   // LayerGroup for CPCB AQI station markers
   const pollRef         = useRef(null);
   const convoRef        = useRef([]);   // recent Q/A turns, echoed to the server so follow-ups ("and in the afternoon?") keep context
@@ -2616,6 +2618,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
     }
     const tl = L.tileLayer(tileUrl, { opacity: opts.opacity ?? 0.75, zIndex: 5 }).addTo(mapRef.current);
     spectraOverlayRef.current = tl;
+    setSpectraLegend(opts.legend || null);
   }, []);
 
   const clearSpectraOverlay = useCallback(() => {
@@ -2623,6 +2626,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
       mapRef.current.removeLayer(spectraOverlayRef.current);
     }
     spectraOverlayRef.current = null;
+    setSpectraLegend(null);
   }, []);
 
   const handleEventClick = useCallback((event) => {
@@ -2898,6 +2902,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
             {mapEl}
             <PlaceSearchBar mapRef={mapRef} drawGroupRef={drawGroupRef} aoiBoundsRef={aoiBoundsRef} onAreaDrawn={handlePlaceSelected} isMobile={isMobile} />
             <MapOverlay result={result} isLoading={isLoading} drawnAOI={drawnAOI} isMobile={isMobile} />
+            <MapLegend legend={spectraLegend} isMobile={isMobile} />
           </div>
           {/* orbitalMounted: lazy-mounts OrbitalGlobe the first time the
               user opens the Orbital tab (so the ~1MB Three.js chunk never

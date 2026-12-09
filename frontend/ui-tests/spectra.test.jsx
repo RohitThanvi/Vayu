@@ -12,6 +12,8 @@ const spy = () => {
 };
 const answer = (result) => route('/remote-sensing/analyze', { request_id: 'job1', status: 'done', result });   // POST gets the id; the poll gets 'done' + result
 const panel = () => <SpectraPanel apiUrl="" drawnAOI={AOI} onShowOverlay={() => {}} onClearOverlay={() => {}} onSetPointPickHandler={() => {}} />;
+const panelWith = (cb) => <SpectraPanel apiUrl="" drawnAOI={AOI} onShowOverlay={cb} onClearOverlay={() => {}} onSetPointPickHandler={() => {}} />;
+const recorder = () => { const calls = []; return { calls, cb: (...a) => calls.push(a) }; };
 const run = async (m) => { await click(buttonWith(m.container, 'Run')); await flush(POLL_WAIT); };
 const box = (m, label) => qa(m.container, 'label').find((l) => text(l).trim() === label);
 
@@ -83,11 +85,56 @@ export function register() {
       has(text(q(r, '[data-ocean-anomaly="chl"]')), 'vs the same season in 10 earlier years'); has(text(q(r, '[data-ocean-anomaly="chl"]')), 'log scale'); has(text(q(r, '[data-ocean-anomaly="chl"]')), 'well above normal');
       has(text(sst), '28.9 °C'); has(text(q(r, '[data-ocean-anomaly="sst"]')), '°C vs the same season');
       has(text(q(r, '[data-ocean-card="contrast"]')), 'not proof of one'); has(text(q(r, '[data-ocean-card="contrast"]')), 'THIS AOI');
-      for (const l of ['Chlorophyll-a', 'Sea-surface temperature', 'contrast', 'strongest contrast']) ok(buttonWith(r, l) || qa(r, 'button').some((b) => text(b).includes(l)), `map control for ${l}`);
+      for (const l of ['Sea-surface temperature', 'contrast', 'strongest contrast']) ok(qa(r, 'button').some((b) => text(b).includes(l)), `map control for ${l}`);
+      ok(qa(q(r, '[data-ocean-card="chl"]'), 'button').some((b) => text(b).includes('Shown on map')), 'the chlorophyll layer is already on the map');
       has(text(r), 'Window'); has(text(r), 'Clear-sky days per pixel');
       for (const claim of ['fish are here', 'fish found', 'fish present', 'good fishing', 'catch will', 'best place to fish']) lacks(text(r).toLowerCase(), claim);   // no sentence claims fish presence or catch
       has(text(r), 'Where fish are depends on species');   // the caveat that says why is shown
     } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra ocean productivity: the chlorophyll concentration goes onto the map by itself, with its colour-bar legend; the other layers switch the map and the legend when asked', async () => {
+    answer(FX.ocean_ok); const rec = recorder(); const m = await mount(panelWith(rec.cb));
+    try {
+      await click(buttonWith(m.container, 'Ocean Productivity')); await run(m);
+      eq(rec.calls.length, 1, 'shown once, without a click'); const [url, opts] = rec.calls[0];
+      eq(url, 'https://tiles.example/chl/{z}/{x}/{y}'); eq(opts.legend.title, 'Chlorophyll-a'); eq(opts.legend.unit, 'mg/m³'); eq([opts.legend.min, opts.legend.max], [0.2, 0.9]); eq(opts.legend.palette.length, 5);
+      const r = q(m.container, '[data-testid="ocean-result"]');
+      has(text(q(r, '[data-ocean-card="chl"]')), 'Shown on map'); has(text(q(r, '[data-ocean-card="sst"]')), 'Show Sea-surface temperature on map');
+      await click(buttonWith(q(r, '[data-ocean-card="sst"]'), 'Show Sea-surface temperature on map'));
+      eq(rec.calls.length, 2); eq(rec.calls[1][0], 'https://tiles.example/sst/{z}/{x}/{y}'); eq(rec.calls[1][1].legend.unit, '°C'); eq(rec.calls[1][1].legend.min, 28.2); eq(rec.calls[1][1].legend.max, 29.4);
+      await click(buttonWith(q(r, '[data-ocean-card="contrast"]'), 'Show contrast on map'));
+      eq(rec.calls[2][0], 'https://tiles.example/k/{z}/{x}/{y}'); eq(rec.calls[2][1].legend.title, 'Local SST contrast (3 x 3 pixels)'); eq(rec.calls[2][1].legend.min, 0);
+      await click(buttonWith(q(r, '[data-ocean-card="contrast"]'), 'Show strongest contrast on map'));
+      eq(rec.calls[3][0], 'https://tiles.example/top/{z}/{x}/{y}'); eq(rec.calls[3].length, 1, 'the binary overlay has no colour bar');
+      await click(buttonWith(q(r, '[data-ocean-card="chl"]'), 'Show Chlorophyll-a on map'));
+      eq(rec.calls[4][0], 'https://tiles.example/chl/{z}/{x}/{y}'); eq(rec.calls[4][1].legend.unit, 'mg/m³', 'back to chlorophyll, with its own legend');
+    } finally { await m.unmount(); }
+  });
+
+  test('Spectra ocean productivity: no chlorophyll layer means nothing is put on the map; a layer without a legend is shown without one', async () => {
+    const noLayer = { ...FX.ocean_ok, chlorophyll: { ...FX.ocean_ok.chlorophyll, map_layer: null, map_legend: null } };
+    answer(noLayer); const rec = recorder(); const m = await mount(panelWith(rec.cb));
+    try {
+      await click(buttonWith(m.container, 'Ocean Productivity')); await run(m);
+      eq(rec.calls.length, 0, 'nothing to show, so nothing is shown'); ok(!qa(q(m.container, '[data-ocean-card="chl"]'), 'button').some((b) => text(b).includes('map')), 'and no chlorophyll map control');
+    } finally { await m.unmount(); }
+    const noLegend = { ...FX.ocean_ok, chlorophyll: { ...FX.ocean_ok.chlorophyll, map_legend: null } };
+    answer(noLegend); const rec2 = recorder(); const m2 = await mount(panelWith(rec2.cb));
+    try {
+      await click(buttonWith(m2.container, 'Ocean Productivity')); await run(m2);
+      eq(rec2.calls.length, 1); eq(rec2.calls[0].length, 1, 'layer shown without a legend object'); eq(rec2.calls[0][0], 'https://tiles.example/chl/{z}/{x}/{y}');
+    } finally { await m2.unmount(); }
+  });
+
+  test('Spectra: other tools are unchanged - nothing is put on the map until it is asked for, and then without a legend', async () => {
+    answer({ ...FX.moisture_ok, map_layer: { tile_url: 'https://tiles.example/sm/{z}/{x}/{y}' } }); const rec = recorder(); const m = await mount(panelWith(rec.cb));
+    try {
+      await click(buttonWith(m.container, 'Soil Moisture')); await run(m); eq(rec.calls.length, 0, 'no automatic overlay for other tools');
+      const btn = qa(m.container, 'button').find((b) => /Show soil moisture on map/.test(text(b)));
+      ok(btn, 'the soil-moisture map control exists'); await click(btn);
+      eq(rec.calls.length, 1); eq(rec.calls[0], ['https://tiles.example/sm/{z}/{x}/{y}'], 'called with the URL only, exactly as before');
+    } finally { await m.unmount(); }
   });
 
   test('Spectra ocean productivity: too little history says so instead of showing a percentage or a z-score', async () => {
