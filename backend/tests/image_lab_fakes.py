@@ -61,8 +61,15 @@ class FakePoint:
 
 
 class FakeInfo:
+    """An Earth Engine result that is read with getInfo(). Each getInfo() is one network round trip; FakeEE.getinfo_calls counts them."""
     def __init__(self, v): self.v = v
-    def getInfo(self): return self.v
+
+    def _value(self):
+        return {k: (x._value() if isinstance(x, FakeInfo) else x) for k, x in self.v.items()} if isinstance(self.v, dict) else self.v
+
+    def getInfo(self):
+        FakeEE.getinfo_calls += 1
+        return self._value()
 
 
 class FakeReducer:
@@ -162,6 +169,8 @@ class FakeImage:
                 idx = (int(geometry.lat), int(geometry.lon))
                 v = d[idx] if m[idx] else None
                 vals = np.array([v]) if v is not None else np.array([])
+            elif FakeEE.polygon_empty:                                  # an area smaller than a pixel: no pixel centre inside it
+                vals = np.array([])
             else:
                 vals = d[m]
             for part in reducer.parts:
@@ -224,6 +233,8 @@ class FakeEE:
     download_too_large = False
     thumb_fails = False
     created: List[Any] = []
+    getinfo_calls = 0
+    polygon_empty = False
 
     class Image:
         def __new__(cls, ident):
@@ -249,6 +260,9 @@ class FakeEE:
             FakeEE.created.append(ident)
             return FakeCollection(FakeEE.collection_images)
 
+    class Dictionary:
+        def __new__(cls, d): return FakeInfo(dict(d))
+
     class Date:
         def __new__(cls, d): return d
 
@@ -268,6 +282,8 @@ class FakeEE:
     def reset(cls):
         cls.scenes, cls.collection_images, cls.created = {}, [], []
         cls.download_too_large = cls.thumb_fails = False
+        cls.getinfo_calls = 0
+        cls.polygon_empty = False
         FakeImage.calls = []
 
 

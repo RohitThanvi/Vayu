@@ -11,8 +11,11 @@ and the user can switch that off. A median composite of the chosen window is the
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import ee
@@ -25,12 +28,38 @@ from .gee_sampling import has_values, num, reduce_stats, sampling_note  # noqa: 
 logger = logging.getLogger(__name__)
 
 COLLECTION = "COPERNICUS/S2_SR_HARMONIZED"
-ANALYSIS_SCALE_M = 20            # statistics / histogram / aoi spectrum are computed at the 20 m grid (the coarser of the 10/20 m bands)
+ANALYSIS_SCALE_M = 20            # the area-mean spectrum is computed at the 20 m grid (the coarser of the 10/20 m bands)
+STATS_SCALE_M = 30               # ESTIMATE (a speed / precision trade-off, not measured): statistics only choose a stretch and draw a histogram, so a coarser grid is enough
+SCENE_COUNT_TTL_S = 600          # the "how many scenes" answer is reused for this long (a new scene arriving in 10 minutes does not matter for a preview)
+SCENE_COUNT_MAX = 256
 POINT_SCALE_M = 10
 MAX_WINDOW_DAYS = 366
 MAX_SCENES_LISTED = 120
 THUMB_PIXELS = 1024
 _SCENE_ID = re.compile(r"^[0-9A-Za-z_]{8,80}$")
+
+# ── scene-count cache: stats, render, spectrum and export for the same area and window each used to ask Earth Engine "how many scenes?" again
+_now = time.monotonic
+_count_cache: Dict[str, Tuple[float, int]] = {}
+
+
+def _count_key(aoi: Any, start: Optional[str], end: Optional[str]) -> str:
+    return hashlib.sha1(json.dumps([aoi, start, end], sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _scene_count(col: Any, key: Optional[str]) -> int:
+    """Number of scenes in the filtered collection. A non-zero answer is remembered for SCENE_COUNT_TTL_S; ZERO is never remembered (so a retry sees new imagery)."""
+    now = _now()
+    if key:
+        hit = _count_cache.get(key)
+        if hit and now - hit[0] < SCENE_COUNT_TTL_S:
+            return hit[1]
+    count = col.size().getInfo()
+    if key and count:
+        if len(_count_cache) >= SCENE_COUNT_MAX:
+            _count_cache.pop(min(_count_cache, key=lambda k: _count_cache[k][0]))
+        _count_cache[key] = (now, count)
+    return count
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────── expression backend
@@ -125,14 +154,14 @@ def _prepare(img: Any, cloud_mask: bool) -> Any:
     return out.select(list(lm.BAND_IDS))
 
 
-def source_image(region: Any, start: Optional[str], end: Optional[str], scene_id: Optional[str], cloud_mask: bool) -> Tuple[Any, Dict[str, Any]]:
+def source_image(region: Any, start: Optional[str], end: Optional[str], scene_id: Optional[str], cloud_mask: bool, count_key: Optional[str] = None) -> Tuple[Any, Dict[str, Any]]:
     """(12-band reflectance image, what it is made of). Raises ValueError when there is no imagery (never returns an empty image)."""
     info: Dict[str, Any] = {"collection": COLLECTION, "cloud_mask": bool(cloud_mask), "reflectance_scale": "DN / 10000"}
     if scene_id:
         info.update(mode="single_scene", scene_id=scene_id)
         return _prepare(ee.Image(f"{COLLECTION}/{scene_id}"), cloud_mask), info
     col = ee.ImageCollection(COLLECTION).filterBounds(region).filterDate(ee.Date(start), _cap_end_date(end))
-    count = col.size().getInfo()
+    count = _scene_count(col, count_key)
     if not count:
         raise ValueError(f"No Sentinel-2 imagery found for {start} to {end} over this area. Try a wider window.")
     info.update(mode="median_composite", scene_count=count, start=start, end=end)
@@ -154,7 +183,7 @@ def display_image(base: Any, spec: Dict[str, Any]) -> Tuple[Any, List[str]]:
 def render_layer(aoi: Dict[str, Any], start: Optional[str], end: Optional[str], scene_id: Optional[str], cloud_mask: bool, spec: Dict[str, Any]) -> Dict[str, Any]:
     _check_source(aoi, start, end, scene_id)
     region = _polygon_geometry(aoi)
-    base, info = source_image(region, start, end, scene_id, cloud_mask)
+    base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     img, _ = display_image(base, spec)
     vis = _vis(spec)
     mapid = img.getMapId(vis)
@@ -172,37 +201,55 @@ def _layer_summary(spec: Dict[str, Any]) -> Dict[str, Any]:
     return {"kind": spec["kind"], "bands": spec["bands"], **({"expression": spec["expression"]} if spec["kind"] == "expression" else {})}
 
 
+def _histograms(img: Any, region: Any, ranges: Dict[str, Tuple[float, float]]) -> Dict[str, Any]:
+    """Fixed-range histograms of several channels in a single Earth Engine request. A failure leaves the statistics intact: the histograms are None."""
+    if not ranges:
+        return {}
+    try:
+        parts = {name: img.select(name).reduceRegion(reducer=ee.Reducer.fixedHistogram(lo, hi, lm.HIST_BINS), geometry=region, bestEffort=True,
+                                                     scale=STATS_SCALE_M, maxPixels=1e9, tileScale=4) for name, (lo, hi) in ranges.items()}
+        out = ee.Dictionary(parts).getInfo() or {}
+    except Exception as e:
+        logger.warning(f"image lab histogram request failed: {type(e).__name__}: {e}")
+        return {}
+    return {name: (out.get(name) or {}).get(name) for name in ranges}
+
+
 def compute_stats(aoi: Dict[str, Any], start: Optional[str], end: Optional[str], scene_id: Optional[str], cloud_mask: bool, spec: Dict[str, Any]) -> Dict[str, Any]:
     """Per-channel statistics and histogram over the AOI for the layer as chosen (min/max/gamma of the spec are not used here)."""
     _check_source(aoi, start, end, scene_id)
     region = _polygon_geometry(aoi)
-    base, info = source_image(region, start, end, scene_id, cloud_mask)
+    base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     img, labels = display_image(base, spec)
     names = [f"ch{i}" for i in range(len(labels))]
     valid = img.select("ch0").mask().rename("valid")
     reducer = (ee.Reducer.mean().combine(ee.Reducer.stdDev(), sharedInputs=True).combine(ee.Reducer.minMax(), sharedInputs=True)
                .combine(ee.Reducer.percentile(list(lm.PERCENTILES)), sharedInputs=True))
-    raw, sampling = reduce_stats(ee.Image.cat([img, valid]), region, reducer, ANALYSIS_SCALE_M)
-    channels = []
+    raw, sampling = reduce_stats(ee.Image.cat([img, valid]), region, reducer, STATS_SCALE_M)
+    channels, ranges = [], {}
     for name, label in zip(names, labels):
         st = lm.channel_stats(name, raw)
         st["label"] = label
         st["suggested"] = lm.suggest_stretches(st)
-        rng = lm.histogram_range(st)
-        hist, note = None, None
-        if rng is None:
-            note = "No histogram: this channel has no data, or no spread, over the area."
-        else:
-            hraw, _ = reduce_stats(img.select(name), region, ee.Reducer.fixedHistogram(rng[0], rng[1], lm.HIST_BINS), ANALYSIS_SCALE_M)
-            hist = lm.parse_fixed_histogram(hraw.get(name), rng[0], rng[1], lm.HIST_BINS)
-            if hist is None:
-                note = "The histogram could not be read back from Earth Engine."
-        st["histogram"], st["histogram_note"] = hist, note
-        channels.append(st)
+        rng = lm.histogram_range(st) if sampling == "aoi" else None       # one pixel under the centre has no histogram worth drawing
+        if rng is not None:
+            ranges[name] = rng
+        st["histogram"], st["histogram_note"] = None, "No histogram: this channel has no data, or no spread, over the area."
+        channels.append((name, st))
+    hists = _histograms(img, region, ranges)                              # ALL channels in ONE Earth Engine request
+    out_channels = []
+    for name, st in channels:
+        if name in ranges:
+            lo, hi = ranges[name]
+            hist = lm.parse_fixed_histogram(hists.get(name), lo, hi, lm.HIST_BINS)
+            st["histogram"] = hist
+            st["histogram_note"] = None if hist else "The histogram could not be read back from Earth Engine."
+        out_channels.append(st)
+    channels = out_channels
     return {
         "layer": _layer_summary(spec), "source": info, "channels": channels,
-        "valid_pixel_fraction": lm._r(raw.get("valid_mean"), 4), "scale_m": ANALYSIS_SCALE_M,
-        "sampling": sampling, "sampling_note": sampling_note(sampling, ANALYSIS_SCALE_M / 1000.0, "Sentinel-2"),
+        "valid_pixel_fraction": lm._r(raw.get("valid_mean"), 4), "scale_m": STATS_SCALE_M,
+        "sampling": sampling, "sampling_note": sampling_note(sampling, STATS_SCALE_M / 1000.0, "Sentinel-2"),
         "has_data": any(c["has_data"] for c in channels),
         "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
     }
@@ -213,7 +260,7 @@ def compute_spectrum(aoi: Dict[str, Any], start: Optional[str], end: Optional[st
     """Reflectance in the 12 bands: at one pixel (point) or the AOI mean +- standard deviation. Optionally the value of a band-math expression too."""
     _check_source(aoi, start, end, scene_id)
     region = _polygon_geometry(aoi)
-    base, info = source_image(region, start, end, scene_id, cloud_mask)
+    base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     out: Dict[str, Any] = {"source": info, "bands": [], "expression_value": None}
     if point is not None:
         geom = ee.Geometry.Point([point["lon"], point["lat"]])
@@ -254,7 +301,7 @@ def export_links(aoi: Dict[str, Any], start: Optional[str], end: Optional[str], 
     if not 10 <= scale <= 100:
         raise ValueError("Export scale must be between 10 and 100 metres per pixel.")
     region = _polygon_geometry(aoi)
-    base, info = source_image(region, start, end, scene_id, cloud_mask)
+    base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     img, labels = display_image(base, spec)
     tif = rs._download_url(img, region, scale)
     vis = _vis(spec)

@@ -44,6 +44,11 @@ const mountLab = async ({ routes = {}, props = {} } = {}) => {
   return { m, s, cb, T, done };
 };
 const show = async (L) => { await click(L.T('il-show')); await flush(30); };
+const holdStats = () => {                                  // stats requests wait until release(); everything else goes straight through
+  const prev = globalThis.fetch; let go; const gate = new Promise((r) => { go = r; });
+  globalThis.fetch = (u, i) => (String(u).includes('/image-lab/stats') ? gate.then(() => prev(u, i)) : prev(u, i));
+  return { release: async () => { go(); await flush(40); }, restore: () => { globalThis.fetch = prev; } };
+};
 const openSection = async (m, id) => { await click(q(m.container, `[data-il-section="${id}"] button`)); };
 
 export function register() {
@@ -215,28 +220,67 @@ export function register() {
     has(text(q(bad.container, '[data-testid="il-catalog-error"]')), 'Could not load'); await bad.unmount();
   });
 
-  test('Image Lab panel: Show on map reads the statistics first, sets the 2-98 % stretch from them, then asks for tiles with exactly that stretch', async () => {
-    const L = await mountLab();
+  test('Image Lab panel: Show on map draws a preview with the fixed range at once, then reads the statistics and redraws with the 2-98 % stretch', async () => {
+    const L = await mountLab(); const hold = holdStats();
     try {
-      await show(L);
-      const [st] = L.s.to('/image-lab/stats'), [rd] = L.s.to('/image-lab/render'); ok(st && rd, 'both asked');
-      ok(L.s.calls.indexOf(st) < L.s.calls.indexOf(rd), 'statistics before tiles');
+      await click(L.T('il-show')); await flush(30);
+      eq(L.cb.overlay.length, 1, 'the picture is on the map BEFORE the statistics have arrived'); eq(L.s.to('/image-lab/render').length, 1);
+      eq(L.s.to('/image-lab/render')[0].body.layer.min, [0, 0, 0]); eq(L.s.to('/image-lab/render')[0].body.layer.max, [0.3, 0.3, 0.3]); eq(L.cb.overlay[0][1].legend, null);
+      has(text(L.T('il-status')), 'Preview with a fixed range'); ok(!L.T('il-stretch-mode'), 'no histogram yet'); ok(!L.T('il-show').disabled, 'the panel is usable meanwhile');
+      await hold.release();
+      const [st] = L.s.to('/image-lab/stats'), rds = L.s.to('/image-lab/render'); eq(rds.length, 2, 'redrawn once, with the real stretch');
+      ok(L.s.calls.indexOf(rds[0]) < L.s.calls.indexOf(st) && L.s.calls.indexOf(st) < L.s.calls.indexOf(rds[1]), 'render, statistics, render');
       eq(st.body.layer, { kind: 'rgb', gamma: 1, bands: ['B4', 'B3', 'B2'] }, 'stats carry no range'); eq(st.body.aoi_geojson, AOI); eq(st.body.cloud_mask, true);
       ok(/^\d{4}-\d\d-\d\d$/.test(st.body.start_date) && /^\d{4}-\d\d-\d\d$/.test(st.body.end_date) && st.body.start_date < st.body.end_date, 'a dated window'); lacks(JSON.stringify(st.body), 'scene_id');
-      const want = IL.stretchFromStats('p2_p98', FX.stats_rgb.channels); eq(rd.body.layer.min, want.min); eq(rd.body.layer.max, want.max); eq(rd.body.layer.gamma, 1); eq(rd.body.layer.bands, ['B4', 'B3', 'B2']);
-      eq(L.cb.overlay.length, 1); eq(L.cb.overlay[0][0], FX.render.tile_url); eq(L.cb.overlay[0][1].legend, null, 'a colour composite has no colour bar');
-      has(text(L.T('il-status')), 'Shown on the map'); eq(L.T('il-show').textContent, 'Refresh'); ok(L.T('il-stretch-mode'), 'stretch section appears');
+      const want = IL.stretchFromStats('p2_p98', FX.stats_rgb.channels); eq(rds[1].body.layer.min, want.min); eq(rds[1].body.layer.max, want.max); eq(rds[1].body.layer.bands, ['B4', 'B3', 'B2']);
+      eq(L.cb.overlay.length, 2); eq(L.cb.overlay[1][0], FX.render.tile_url);
+      has(text(L.T('il-status')), 'Shown on the map'); eq(L.T('il-show').textContent, 'Refresh');
       eq(qa(L.m.container, '[data-il-channel]').length, 3); eq(qa(L.m.container, '[data-histogram]').length, 3); eq(L.T('il-stretch-mode').value, 'p2_p98');
       eq([0, 1, 2].map((i) => Number(L.T(`il-min-${i}`).value)), want.min.map((v) => +v.toFixed(5))); has(text(L.T('il-stats-line')), 'Median of 2 scene(s)'); has(text(L.T('il-stats-line')), '% of the area has valid pixels');
+    } finally { hold.restore(); await L.done(); }
+  });
+
+  test('Image Lab panel: a fixed or manual stretch is drawn once (statistics only add the histogram); a custom expression has no fixed range so it reads the statistics first', async () => {
+    const L = await mountLab();
+    try {
+      await show(L); const r0 = L.s.to('/image-lab/render').length;
+      await typeInto(L.T('il-stretch-mode'), 'fixed'); await flush(60); eq(L.s.to('/image-lab/render').length, r0 + 1);
+      await click(L.T('il-show')); await flush(40); eq(L.s.to('/image-lab/render').length, r0 + 2, 'fixed: ONE picture on Refresh'); eq(L.T('il-stretch-mode').value, 'fixed'); eq(L.s.to('/image-lab/render').at(-1).body.layer.max, [0.3, 0.3, 0.3]);
+      ok(L.s.calls.indexOf(L.s.to('/image-lab/render').at(-1)) < L.s.calls.indexOf(L.s.to('/image-lab/stats').at(-1)), 'picture first, statistics after');
+      await blurWith(L.T('il-min-0'), 0.1); await flush(250); const r1 = L.s.to('/image-lab/render').length;
+      await click(L.T('il-show')); await flush(40); eq(L.s.to('/image-lab/render').length, r1 + 1, 'manual: ONE picture on Refresh'); eq(L.s.to('/image-lab/render').at(-1).body.layer.min, [0.1, 0, 0]); eq(L.T('il-stretch-mode').value, 'manual'); ok(!L.T('il-error'), 'a manual range is not an error'); has(text(L.T('il-status')), 'Shown on the map');
+    } finally { await L.done(); }
+    const E = await mountLab({ routes: { stats: FX.stats_ndvi } });
+    try {
+      await click(E.T('il-kind-expression')); await flush(450); await typeInto(E.T('il-index'), 'custom'); await typeInto(E.T('il-expr'), '(B8-B4)/(B8+B4+0.1)'); await flush(450); await show(E);
+      const st = E.s.to('/image-lab/stats'), rd = E.s.to('/image-lab/render'); eq([st.length, rd.length], [1, 1]); ok(E.s.calls.indexOf(st[0]) < E.s.calls.indexOf(rd[0]), 'no fixed range: statistics, then the picture');
+      eq(rd[0].body.layer.min, [FX.stats_ndvi.channels[0].suggested.p2_p98[0]]); eq(E.cb.overlay.length, 1);
+    } finally { await E.done(); }
+  });
+
+  test('Image Lab panel: pressing Clear while the statistics are still being read ends the run - a late answer does not redraw or bring the controls back', async () => {
+    const L = await mountLab(); const hold = holdStats();
+    try {
+      await click(L.T('il-show')); await flush(30); eq(L.cb.overlay.length, 1); await click(L.T('il-clear')); const clears = L.cb.clear;
+      await hold.release(); await flush(40);
+      eq(L.cb.overlay.length, 1, 'nothing is drawn after Clear'); ok(!L.T('il-stretch-mode'), 'no histogram for a layer that was cleared'); has(text(L.T('il-status')), 'Choose a layer'); eq(L.T('il-show').textContent, 'Show on map'); eq(L.cb.clear, clears);
+    } finally { hold.restore(); await L.done(); }
+  });
+
+  test('Image Lab panel: if the statistics fail after the preview, the preview stays and the message says why', async () => {
+    const L = await mountLab({ routes: { stats: { __status: 502, detail: 'Statistics failed at Earth Engine: quota' } } });
+    try {
+      await show(L); eq(L.cb.overlay.length, 1, 'the preview is kept'); has(text(L.T('il-error')), 'shown with a fixed range'); has(text(L.T('il-error')), 'quota');
+      eq(L.T('il-show').textContent, 'Refresh'); ok(!L.T('il-show').disabled); ok(!L.T('il-stretch-mode'), 'no histogram without statistics'); lacks(text(L.T('il-status')), 'Preview with');
     } finally { await L.done(); }
   });
 
   test('Image Lab panel: changing the stretch method, typing limits, dragging a handle and moving gamma each redraw the map once, with the right numbers, and without new statistics', async () => {
     const L = await mountLab();
     try {
-      await show(L); const statsCalls = () => L.s.to('/image-lab/stats').length, renders = () => L.s.to('/image-lab/render');
+      await show(L); const statsCalls = () => L.s.to('/image-lab/stats').length, renders = () => L.s.to('/image-lab/render'); const base0 = renders().length; eq(base0, 2, 'preview + refined picture');
       await typeInto(L.T('il-stretch-mode'), 'p1_p99'); await flush(60);
-      const p1 = IL.stretchFromStats('p1_p99', FX.stats_rgb.channels); eq(renders().at(-1).body.layer.min, p1.min); eq(renders().at(-1).body.layer.max, p1.max); eq(renders().length, 2);
+      const p1 = IL.stretchFromStats('p1_p99', FX.stats_rgb.channels); eq(renders().at(-1).body.layer.min, p1.min); eq(renders().at(-1).body.layer.max, p1.max); eq(renders().length, base0 + 1);
       await typeInto(L.T('il-stretch-mode'), 'fixed'); await flush(60); eq(renders().at(-1).body.layer.min, [0, 0, 0]); eq(renders().at(-1).body.layer.max, [0.3, 0.3, 0.3]);
       await blurWith(L.T('il-min-0'), 0.1); await flush(250); const last = renders().at(-1).body.layer; eq(last.min, [0.1, 0, 0]); eq(last.max, [0.3, 0.3, 0.3]); eq(L.T('il-stretch-mode').value, 'manual', 'typing a limit makes it manual');
       await blurWith(L.T('il-max-1'), 0.5); await flush(250); eq(renders().at(-1).body.layer.max, [0.3, 0.5, 0.3]);
@@ -319,12 +363,12 @@ export function register() {
 
   test('Image Lab panel: no valid pixels, no variation, and server errors are each said plainly - and nothing is drawn', async () => {
     let L = await mountLab({ routes: { stats: FX.stats_nodata } });
-    try { await show(L); has(text(L.T('il-status')), 'No valid pixels'); eq(L.s.to('/image-lab/render').length, 0, 'no tiles requested'); ok(L.cb.clear >= 1, 'the map layer is cleared'); eq(L.cb.overlay.length, 0); ok(!L.T('il-stretch-mode'), 'no stretch controls without data'); } finally { await L.done(); }
+    try { await show(L); has(text(L.T('il-status')), 'No valid pixels'); eq(L.s.to('/image-lab/render').length, 1, 'only the preview was requested'); ok(L.cb.clear >= 1, 'and the map layer is cleared again'); eq(L.cb.overlay.length, 1); ok(!L.T('il-stretch-mode'), 'no stretch controls without data'); eq(L.T('il-show').textContent, 'Show on map'); } finally { await L.done(); }
     const flat = JSON.parse(JSON.stringify(FX.stats_rgb)); flat.channels[1].suggested = { p2_p98: null, p1_p99: null, p5_p95: null, minmax: null, mean_2sd: null };
     L = await mountLab({ routes: { stats: flat } });
-    try { await show(L); has(text(L.T('il-error')), 'no variation'); eq(L.s.to('/image-lab/render').length, 0); eq(L.cb.overlay.length, 0); ok(!L.T('il-stretch-mode')); } finally { await L.done(); }
+    try { await show(L); has(text(L.T('il-error')), 'no variation'); eq(L.s.to('/image-lab/render').length, 1, 'no second picture'); eq(L.cb.overlay.length, 1, 'the fixed-range preview stays'); eq(L.T('il-stretch-mode').value, 'fixed', 'and the limits can be typed by hand'); has(text(L.T('il-status')), 'Shown on the map'); } finally { await L.done(); }
     L = await mountLab({ routes: { stats: { __status: 422, detail: 'No Sentinel-2 imagery found for 2026-10-01 to 2026-11-30 over this area. Try a wider window.' } } });
-    try { await show(L); has(text(L.T('il-error')), 'No Sentinel-2 imagery found'); eq(L.T('il-error').getAttribute('role'), 'alert'); eq(L.cb.overlay.length, 0); ok(!L.T('il-show').disabled, 'can try again'); } finally { await L.done(); }
+    try { await show(L); has(text(L.T('il-error')), 'No Sentinel-2 imagery found'); eq(L.T('il-error').getAttribute('role'), 'alert'); ok(!L.T('il-show').disabled, 'can try again'); } finally { await L.done(); }
     L = await mountLab({ routes: { render: { __status: 502, detail: 'Render failed at Earth Engine: RuntimeError: quota' } } });
     try { await show(L); has(text(L.T('il-error')), 'quota'); eq(L.cb.overlay.length, 0); } finally { await L.done(); }
     L = await mountLab({ routes: { stats: new Error('network down') } });

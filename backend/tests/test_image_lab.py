@@ -30,6 +30,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(lab, "ee", FakeEE)
     monkeypatch.setattr(lab, "_polygon_geometry", lambda aoi: FakeGeom())
     monkeypatch.setattr(lab, "_cap_end_date", lambda d: d)
+    lab._count_cache.clear()
     return FakeEE
 
 
@@ -194,7 +195,7 @@ def test_stats_equal_numpy_over_the_unmasked_pixels_and_the_histogram_counts_the
     valid = scene.data["SCL"] != 9
     b4 = (scene.data["B4"] / 10000.0)[valid]
     c0, c1, c2 = out["channels"]
-    assert out["valid_pixel_fraction"] == 0.75 and out["has_data"] is True and out["scale_m"] == 20
+    assert out["valid_pixel_fraction"] == 0.75 and out["has_data"] is True and out["scale_m"] == lab.STATS_SCALE_M
     assert c0["label"] == "R (B4)" and c1["label"] == "G (B4)" and c2["label"] == "B (B3)"
     assert c0["mean"] == pytest.approx(b4.mean(), abs=1e-5) and c0["std"] == pytest.approx(b4.std(), abs=1e-5)
     assert c0["min"] == pytest.approx(b4.min(), abs=1e-5) and c0["max"] == pytest.approx(b4.max(), abs=1e-5)
@@ -226,6 +227,78 @@ def test_stats_of_an_expression_leave_out_the_pixels_it_cannot_compute(fake):
     assert c["mean"] == pytest.approx(0.5) and c["min"] == pytest.approx(0.5) and c["max"] == pytest.approx(0.5)
     assert c["histogram"] is None and "no spread" in c["histogram_note"]
     assert c["label"] == "((B8-B4)/(B8+B4))"
+
+
+# ------------------------------------------------------------------------------------------------ speed: how many Earth Engine round trips
+def test_the_scene_count_is_asked_once_per_area_and_window_and_zero_is_never_remembered(fake, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lab, "_now", lambda: clock[0])
+    three_scenes(fake)
+    lab.render_layer(AOI, START, END, None, True, single("B4"))
+    assert fake.getinfo_calls == 1, "one scene-count request for the first draw"
+    lab.render_layer(AOI, START, END, None, True, single("B8", lo=0.0, hi=0.4))
+    lab.render_layer(AOI, START, END, None, False, rgb())                         # a different mask, same scenes: the count is reused
+    assert fake.getinfo_calls == 1, "a stretch / band / mask change must not ask again"
+    lab.render_layer(AOI, START, "2024-03-30", None, True, single("B4"))
+    assert fake.getinfo_calls == 2, "another window is another question"
+    other = {"type": "Polygon", "coordinates": [[[5, 5], [6, 5], [6, 6], [5, 5]]]}
+    lab.render_layer(other, START, END, None, True, single("B4"))
+    assert fake.getinfo_calls == 3, "another area is another question"
+    clock[0] += lab.SCENE_COUNT_TTL_S - 1
+    lab.render_layer(AOI, START, END, None, True, single("B4"))
+    assert fake.getinfo_calls == 3, "still fresh just before the limit"
+    clock[0] += 2
+    lab.render_layer(AOI, START, END, None, True, single("B4"))
+    assert fake.getinfo_calls == 4, "asked again once the answer is older than the limit"
+    # an empty answer is not kept: new imagery is seen on the next try
+    fake.collection_images = []
+    empty = {"type": "Polygon", "coordinates": [[[8, 8], [9, 8], [9, 9], [8, 8]]]}
+    before = fake.getinfo_calls
+    for _ in range(2):
+        with pytest.raises(ValueError, match="No Sentinel-2 imagery"):
+            lab.render_layer(empty, START, END, None, True, single())
+    assert fake.getinfo_calls == before + 2
+    three_scenes(fake)
+    lab.render_layer(empty, START, END, None, True, single())
+    assert fake.getinfo_calls == before + 3
+
+
+def test_the_cache_is_bounded(fake, monkeypatch):
+    monkeypatch.setattr(lab, "SCENE_COUNT_MAX", 5)
+    three_scenes(fake)
+    for i in range(12):
+        lab.render_layer({"type": "Polygon", "coordinates": [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]]]}, START, END, None, True, single())
+    assert len(lab._count_cache) == 5
+
+
+def test_statistics_take_three_requests_the_first_time_and_two_after_that(fake):
+    fake.collection_images = [make_scene(41)]
+    lab.compute_stats(AOI, START, END, None, True, rgb(("B4", "B3", "B2")))
+    assert fake.getinfo_calls == 3, "scene count + statistics + ONE request for all three histograms"
+    lab.compute_stats(AOI, START, END, None, True, rgb(("B8", "B4", "B3")))
+    assert fake.getinfo_calls == 5, "scene count reused: statistics + histograms"
+    hist_calls = [c for c in FakeImage.calls if c[0] == "reduceRegion" and any(p[0] == "fixedHistogram" for p in c[1].parts)]
+    assert len(hist_calls) == 6, "three channels each time, evaluated together"
+    assert all(c[2] == lab.STATS_SCALE_M for c in FakeImage.calls if c[0] == "reduceRegion")
+
+
+def test_a_failed_histogram_request_keeps_the_statistics(fake, monkeypatch):
+    fake.collection_images = [make_scene(42)]
+    monkeypatch.setattr(FakeEE.Dictionary, "__new__", staticmethod(lambda cls, d: (_ for _ in ()).throw(RuntimeError("EE busy"))))
+    out = lab.compute_stats(AOI, START, END, None, True, rgb())
+    assert out["has_data"] is True and all(c["mean"] is not None for c in out["channels"])
+    assert all(c["histogram"] is None and "could not be read back" in c["histogram_note"] for c in out["channels"])
+
+
+def test_an_area_smaller_than_a_pixel_gets_statistics_of_the_centre_pixel_and_no_histogram_request(fake):
+    fake.collection_images = [make_scene(43)]
+    fake.polygon_empty = True
+    out = lab.compute_stats(AOI, START, END, None, True, single("B8"))
+    assert out["sampling"] == "pixel_at_centroid" and "smaller than one" in out["sampling_note"] and out["has_data"] is True
+    c = out["channels"][0]
+    assert c["histogram"] is None and "No histogram" in c["histogram_note"] and c["mean"] is not None
+    assert fake.getinfo_calls == 3, "scene count + polygon attempt + centre pixel; no histogram request"
+    assert not [x for x in FakeImage.calls if x[0] == "reduceRegion" and any(p[0] == "fixedHistogram" for p in x[1].parts)]
 
 
 # ------------------------------------------------------------------------------------------------ spectrum

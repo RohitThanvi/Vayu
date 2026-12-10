@@ -387,7 +387,7 @@
    "end": "2026-11-30",
    "mode": "median_composite",
    "reflectance_scale": "DN / 10000",
-   "scene_count": 1,
+   "scene_count": 2,
    "start": "2026-10-01"
   }
  },
@@ -411,7 +411,7 @@
    "end": "2026-11-30",
    "mode": "median_composite",
    "reflectance_scale": "DN / 10000",
-   "scene_count": 1,
+   "scene_count": 2,
    "start": "2026-10-01"
   }
  },
@@ -701,7 +701,7 @@
    "end": "2026-11-30",
    "mode": "median_composite",
    "reflectance_scale": "DN / 10000",
-   "scene_count": 1,
+   "scene_count": 2,
    "start": "2026-10-01"
   },
   "wavelength_note": "Centre wavelengths are Sentinel-2A's (Sentinel-2B differs by up to about 17 nm)."
@@ -1043,7 +1043,7 @@
   "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
   "sampling": "aoi",
   "sampling_note": null,
-  "scale_m": 20,
+  "scale_m": 30,
   "source": {
    "cloud_mask": true,
    "collection": "COPERNICUS/S2_SR_HARMONIZED",
@@ -1093,14 +1093,14 @@
   "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
   "sampling": "aoi",
   "sampling_note": null,
-  "scale_m": 20,
+  "scale_m": 30,
   "source": {
    "cloud_mask": true,
    "collection": "COPERNICUS/S2_SR_HARMONIZED",
    "end": "2026-11-30",
    "mode": "median_composite",
    "reflectance_scale": "DN / 10000",
-   "scene_count": 1,
+   "scene_count": 2,
    "start": "2026-10-01"
   },
   "valid_pixel_fraction": 0.0
@@ -1450,7 +1450,7 @@
   "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
   "sampling": "aoi",
   "sampling_note": null,
-  "scale_m": 20,
+  "scale_m": 30,
   "source": {
    "cloud_mask": true,
    "collection": "COPERNICUS/S2_SR_HARMONIZED",
@@ -1585,7 +1585,7 @@
   "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
   "sampling": "aoi",
   "sampling_note": null,
-  "scale_m": 20,
+  "scale_m": 30,
   "source": {
    "cloud_mask": true,
    "collection": "COPERNICUS/S2_SR_HARMONIZED",

@@ -67,6 +67,7 @@ export default function ImageLabPanel({ apiUrl, drawnAOI, onShowOverlay, onClear
   const [phase, setPhase] = useState('idle');                     // idle | loading | shown | nodata | error
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [refining, setRefining] = useState(null);                // null | 'preview' (fixed-range picture shown, refining) | 'stats' (reading statistics)
   const [adjust, setAdjust] = useState(DEFAULT_ADJUST);
   const [exprCheck, setExprCheck] = useState(null);
   const [inspect, setInspect] = useState(false);
@@ -137,39 +138,71 @@ export default function ImageLabPanel({ apiUrl, drawnAOI, onShowOverlay, onClear
     renderTimer.current = setTimeout(() => renderNow(), delay);
   }, [renderNow]);
 
-  // ── show on map: statistics first (they decide the stretch), then tiles
+  // ── show on map: the PICTURE comes first. When a fixed range is known (reflectance 0-0.3, or an index's own range) the tiles are requested at once with
+  // it; the statistics (which decide a percentile stretch and draw the histogram) follow, and the picture is redrawn only if the chosen method needs them.
+  // A layer with no fixed range (a custom expression) has to read the statistics first.
   const showOnMap = async () => {
     const L = latest.current;
     if (!L.drawnAOI) return;
     clearTimeout(renderTimer.current);
     const token = ++tokenRef.current;
-    setPhase('loading'); setError(null); setNotice(null);
+    const alive = () => token === tokenRef.current;
+    setPhase('loading'); setError(null); setNotice(null); setRefining(null);
     const src = { ...L.source }, lay = { ...L.layer, rgb: [...L.layer.rgb] };
+    const need = lay.kind === 'rgb' ? 3 : 1;
+    const fixed = fixedRange(lay);
+    const fixedStretch = fixed ? { min: Array(need).fill(fixed[0]), max: Array(need).fill(fixed[1]) } : null;
+    const gamma = L.stretch.gamma;
+    const key = layerKey(lay, src);
+    const title = lay.kind === 'expression' ? lay.expression : lay.band;
+    const draw = async (st) => {                                    // st = { mode, min, max, ... }
+      const s2 = { mode: st.mode, min: st.min, max: st.max, gamma };
+      const res = await postJson(`${base}/render`, { ...sourcePayload(L.drawnAOI, src), layer: layerPayload(lay, s2) });
+      if (!alive()) return false;
+      onShowOverlay(res.tile_url, { legend: legendFor(lay, s2, paletteColors[lay.palette], title) });
+      setStretch(s2); setShown({ key, source: src, layer: lay });
+      return true;
+    };
     try {
-      const st = await postJson(`${base}/stats`, { ...sourcePayload(L.drawnAOI, src), layer: layerPayload(lay, null) });
-      if (token !== tokenRef.current) return;
-      setStats(st);
-      if (!st.has_data) { setPhase('nodata'); setShown(null); onClearOverlay(); return; }
-      const need = lay.kind === 'rgb' ? 3 : 1;
       let { mode, min, max } = L.stretch;
       const manualOk = mode === 'manual' && Array.isArray(min) && min.length === need && Array.isArray(max) && max.length === need;
-      if (!manualOk) {
-        if (mode === 'manual') mode = DEFAULT_STRETCH_MODE;
-        let pick = stretchFromStats(mode, st.channels, fixedRange(lay));
-        if (!pick && mode === 'fixed') { mode = DEFAULT_STRETCH_MODE; pick = stretchFromStats(mode, st.channels); setNotice('There is no fixed range for this layer, so a 2-98 % percentile clip is used.'); }
-        if (!pick) { setPhase('error'); setError('This area has no variation in at least one channel, so no stretch can be chosen. Enter a minimum and maximum by hand and press Update.'); setShown(null); return; }
-        min = pick.min; max = pick.max;
+      const wantMode = manualOk ? 'manual' : (mode === 'manual' ? DEFAULT_STRETCH_MODE : mode);
+      // 1) a stretch that needs no statistics, if there is one
+      let first = null;
+      if (manualOk) first = { mode: 'manual', min, max, final: true };
+      else if (wantMode === 'fixed' && fixedStretch) first = { mode: 'fixed', ...fixedStretch, final: true };
+      else if (fixedStretch) first = { mode: 'fixed', ...fixedStretch, final: false };       // a preview; refined below
+      if (first) {
+        if (!(await draw(first))) return;
+        setStats(null); setPhase('shown'); setRefining(first.final ? 'stats' : 'preview');
       }
-      const next = { mode, min, max, gamma: L.stretch.gamma };
-      setStretch(next);
-      const res = await postJson(`${base}/render`, { ...sourcePayload(L.drawnAOI, src), layer: layerPayload(lay, next) });
-      if (token !== tokenRef.current) return;
-      const legend = legendFor(lay, next, paletteColors[lay.palette], lay.kind === 'expression' ? lay.expression : lay.band);
-      onShowOverlay(res.tile_url, { legend });
-      setShown({ key: layerKey(lay, src), source: src, layer: lay });
+      // 2) statistics: the histogram, and the stretch when it is a percentile / range method
+      let st;
+      try {
+        st = await postJson(`${base}/stats`, { ...sourcePayload(L.drawnAOI, src), layer: layerPayload(lay, null) });
+      } catch (e) {
+        if (!alive()) return;
+        setRefining(null);
+        if (first) { setError(`The layer is shown with a fixed range because its statistics could not be read: ${e.message}`); return; }
+        throw e;
+      }
+      if (!alive()) return;
+      setStats(st); setRefining(null);
+      if (!st.has_data) { setPhase('nodata'); setShown(null); onClearOverlay(); return; }
+      if (first && first.final) { setPhase('shown'); return; }                              // manual / fixed: already what was asked for
+      let m = wantMode;
+      let pick = stretchFromStats(m, st.channels, fixed);
+      if (!pick && m === 'fixed') { m = DEFAULT_STRETCH_MODE; pick = stretchFromStats(m, st.channels); setNotice('There is no fixed range for this layer, so a 2-98 % percentile clip is used.'); }
+      if (!pick) {
+        setPhase(first ? 'shown' : 'error');
+        setError('This area has no variation in at least one channel, so no stretch can be chosen. Enter a minimum and maximum by hand and press Update.');
+        if (!first) setShown(null);
+        return;
+      }
+      if (!(await draw({ mode: m, ...pick }))) return;
       setPhase('shown');
     } catch (e) {
-      if (token === tokenRef.current) { setPhase('error'); setError(e.message); }
+      if (alive()) { setPhase('error'); setError(e.message); setRefining(null); }
     }
   };
 
@@ -279,7 +312,7 @@ export default function ImageLabPanel({ apiUrl, drawnAOI, onShowOverlay, onClear
   };
 
   const reset = () => { setAdjust(DEFAULT_ADJUST); };
-  const statusLine = phase === 'loading' ? 'Working…' : phase === 'nodata' ? 'No valid pixels over this area and window.' : phase === 'shown' ? (stale ? 'Settings changed: press Update to apply.' : 'Shown on the map.') : phase === 'error' ? '' : drawnAOI ? 'Choose a layer and press Show on map.' : 'Draw an area on the map first.';
+  const statusLine = refining === 'preview' ? 'Preview with a fixed range shown; refining the stretch from the image statistics…' : refining === 'stats' ? 'Shown on the map. Reading statistics for the histogram…' : phase === 'loading' ? 'Working…' : phase === 'nodata' ? 'No valid pixels over this area and window.' : phase === 'shown' ? (stale ? 'Settings changed: press Update to apply.' : 'Shown on the map.') : phase === 'error' ? '' : drawnAOI ? 'Choose a layer and press Show on map.' : 'Draw an area on the map first.';
 
   return (
     <div data-testid="image-lab" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: S.surface, color: S.text, overflowY: 'auto', fontFamily: S.mono }}>
@@ -369,7 +402,7 @@ export default function ImageLabPanel({ apiUrl, drawnAOI, onShowOverlay, onClear
 
         <div style={{ display: 'flex', gap: 6, marginTop: 10, alignItems: 'center' }}>
           <button data-testid="il-show" onClick={showOnMap} disabled={!canShow} style={{ ...btn(true, !canShow), flex: 1 }}>{phase === 'loading' ? 'Working…' : stale ? 'Update map' : shown ? 'Refresh' : 'Show on map'}</button>
-          {shown && <button data-testid="il-clear" onClick={() => { tokenRef.current += 1; onClearOverlay(); setShown(null); setPhase('idle'); }} style={btn(false, false)}>Clear</button>}
+          {shown && <button data-testid="il-clear" onClick={() => { tokenRef.current += 1; clearTimeout(renderTimer.current); onClearOverlay(); setShown(null); setStats(null); setRefining(null); setPhase('idle'); }} style={btn(false, false)}>Clear</button>}
         </div>
         <div data-testid="il-status" role="status" style={{ fontSize: 11, color: stale ? S.gold : S.text3, marginTop: 5 }}>{statusLine}</div>
         {error && <div data-testid="il-error" role="alert" style={{ color: '#e5484d', fontSize: 11.5, marginTop: 4, lineHeight: 1.4 }}>{error}</div>}

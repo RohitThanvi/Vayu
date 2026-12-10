@@ -19,6 +19,14 @@ the same arithmetic and masks (`backend/tests/image_lab_fakes.py`); nothing has 
 - **Export**: GeoTIFF of raw (unstretched) values; PNG of the picture as displayed (not georeferenced).
 - **Layout**: left panel, right panel and the Spectra bottom bar are resizable (drag, arrow keys, double-click resets); sizes are remembered in `localStorage`.
 
+## Speed ("Working..." on Show on map)
+Show on map draws the picture first: when a fixed range is known (reflectance 0-0.3, or an index's own range) the tiles are requested at once with it, then the
+statistics arrive (histogram, and the percentile stretch if that method is chosen) and the picture is redrawn only if the method needs them. A custom expression has
+no fixed range, so it reads the statistics first. A fixed or manual stretch is drawn once. If the statistics fail the preview stays, with a message.
+Earth Engine round trips: the scene count is cached per area + window for 10 minutes (zero is never cached); statistics are one request for the numbers plus ONE for all
+histograms (was up to three) at 30 m (`STATS_SCALE_M`, an ESTIMATE: a speed/precision trade-off, not measured). Tile loading after the layer appears is Earth Engine's own cost.
+Timings have NOT been measured (Earth Engine is not reachable from the sandbox): the round-trip counts are asserted in tests, the seconds saved are not.
+
 ## Honesty rules (tested)
 A stretch changes how values are drawn, never the values. A pixel with no defined value (zero denominator, sqrt of a negative, log of <= 0, fractional power of a
 negative) is **masked**, not 0. A missing statistic is `null`, not 0. A masked band is a gap in the spectrum line. The tool makes no claim about what a colour means.
