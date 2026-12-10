@@ -42,7 +42,7 @@ export function register() {
     ok(show.includes('setSpectraLegend(opts.legend || null)') && show.indexOf('addTo(mapRef.current)') < show.indexOf('setSpectraLegend'), 'set after the overlay is added; an overlay without a legend clears the old one');
     const clear = app.slice(app.indexOf('const clearSpectraOverlay = useCallback'), app.indexOf('const handleEventClick'));
     ok(clear.includes('setSpectraLegend(null)'), 'cleared with the overlay');
-    ok(app.includes("import MapLegend from './components/MapLegend'") && app.includes('<MapLegend legend={spectraLegend} isMobile={isMobile} />'), 'imported and rendered over the map');
+    ok(app.includes("import MapLegend from './components/MapLegend'") && app.includes('<MapLegend legend={labLegend || spectraLegend} isMobile={isMobile} />'), 'imported and rendered over the map');
     ok(app.indexOf('<MapOverlay') < app.indexOf('<MapLegend'), 'rendered inside the same map container as the other overlays');
   });
 }

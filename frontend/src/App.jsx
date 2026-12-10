@@ -33,6 +33,10 @@ import { useAlerts } from './hooks/useAlerts';
 import CommandBar from './components/CommandBar';
 import AlertToasts from './components/business/AlertToasts';
 import { useIsMobile } from './hooks/useIsMobile';
+import { usePersistentSize } from './hooks/usePersistentSize';
+import ImageLabPanel from './components/ImageLabPanel';
+import ResizeHandle from './components/ResizeHandle';
+import { filterString } from './lib/imageLab';
 import { useSatelliteTracker } from './hooks/useSatelliteTracker';
 import { useAircraftTracker } from './hooks/useAircraftTracker';
 import { useWindField } from './hooks/useWindField';
@@ -364,6 +368,14 @@ const S = {
   accent: 'var(--vayu-accent)',
   gold: 'var(--vayu-gold)',
 };
+
+/** Apply the Image Lab's display-only adjustments to one Leaflet tile layer (no-op for none). */
+function styleLabLayer(layer, adj) {
+  if (!layer) return;
+  layer.setOpacity?.(adj.opacity);
+  const el = layer.getContainer?.();
+  if (el) el.style.filter = filterString(adj);
+}
 
 function fmtKey(k) { return k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()); }
 function fmtVal(k, v) {
@@ -1969,6 +1981,11 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   // Full to Agri while on Business), fall back to Analyze — it's in
   // every tier's allowed list, so it's always a safe default.
   const [tab, setTab] = useState(() => (TIER_TABS[tier] || TIER_TABS.full).includes('Analyze') ? 'Analyze' : (TIER_TABS[tier] || TIER_TABS.full)[0]);
+  // Resizable side panels (remembered between visits). The right panel is the Image Lab on the Spectra tab and needs more room by default.
+  const [leftW, setLeftW, resetLeftW] = usePersistentSize('vayu.panel.left', 330, 260, 560);
+  const labRight = tab === 'Spectra';
+  const [rightW, setRightW, resetRightW] = usePersistentSize(labRight ? 'vayu.panel.right.lab' : 'vayu.panel.right', labRight ? 380 : 290, 260, labRight ? 760 : 520);
+  const [spectraRightView, setSpectraRightView] = useState('lab');   // 'lab' (Image Lab) | 'intel' (Intel Feed) on the Spectra tab
 
   // ── Business: in-browser alerts, toasts, and the Ctrl/Cmd+K command bar ──────────────────────────
   const allowedTabs = TIER_TABS[tier] || TIER_TABS.full;
@@ -2629,6 +2646,39 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
     setSpectraLegend(null);
   }, []);
 
+  // Image Lab layer: its own slot above the Spectra overlay (zIndex 6 vs 5). A new layer is added first and the old one removed when the new
+  // one's tiles have loaded (or after 6 s), so changing a stretch does not flash the map. Opacity / brightness / contrast / saturation are applied
+  // to the layer's own container as a CSS filter: instant, display-only, never part of an export.
+  const labOverlayRef = useRef(null);
+  const labPrevRef = useRef(null);
+  const labAdjustRef = useRef({ opacity: 1, brightness: 1, contrast: 1, saturate: 1 });
+  const [labLegend, setLabLegend] = useState(null);
+  const showLabOverlay = useCallback((tileUrl, opts = {}) => {
+    const map = mapRef.current;
+    if (!map || !tileUrl) return;
+    if (labPrevRef.current) { map.removeLayer(labPrevRef.current); labPrevRef.current = null; }
+    const old = labOverlayRef.current;
+    const tl = L.tileLayer(tileUrl, { opacity: labAdjustRef.current.opacity, zIndex: 6 }).addTo(map);
+    styleLabLayer(tl, labAdjustRef.current);
+    labOverlayRef.current = tl;
+    labPrevRef.current = old;
+    const drop = () => { if (old && labPrevRef.current === old) { map.removeLayer(old); labPrevRef.current = null; } };
+    tl.once('load', drop);
+    setTimeout(drop, 6000);
+    setLabLegend(opts.legend || null);
+  }, []);
+  const adjustLabOverlay = useCallback((adj) => {
+    labAdjustRef.current = { ...labAdjustRef.current, ...adj };
+    styleLabLayer(labOverlayRef.current, labAdjustRef.current);
+    styleLabLayer(labPrevRef.current, labAdjustRef.current);
+  }, []);
+  const clearLabOverlay = useCallback(() => {
+    const map = mapRef.current;
+    if (map) { if (labOverlayRef.current) map.removeLayer(labOverlayRef.current); if (labPrevRef.current) map.removeLayer(labPrevRef.current); }
+    labOverlayRef.current = null; labPrevRef.current = null;
+    setLabLegend(null);
+  }, []);
+
   const handleEventClick = useCallback((event) => {
     setSelectedIntelEvent(event);
     if (!mapRef.current) return;
@@ -2873,9 +2923,27 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   // of the live Intel Feed — swapped purely by conditional render on
   // `tab`, so leaving Agri (any other tab selected) automatically
   // restores Intel Feed with no extra state/cleanup to manage.
+  // On the Spectra tab the right panel is the Image Lab (band composites, stretch, histogram, inspector). The Intel Feed stays one click away; both stay
+  // mounted so switching does not lose the Image Lab's settings.
+  const spectraRightEl = (
+    <div style={{ display:'flex', flexDirection:'column', height:'100%', background:S.surface }}>
+      <div role="tablist" style={{ display:'flex', flexShrink:0, borderBottom:`1px solid ${S.border}` }}>
+        {[['lab','Image Lab'],['intel','Intel Feed']].map(([id, t]) => (
+          <button key={id} role="tab" aria-selected={spectraRightView === id} data-testid={`spectra-right-${id}`} onClick={() => setSpectraRightView(id)}
+            style={{ flex:1, background:'none', border:'none', borderBottom: spectraRightView === id ? `2px solid ${S.accent}` : '2px solid transparent', color: spectraRightView === id ? S.accent : S.text3,
+              fontFamily:S.mono, fontSize:11, letterSpacing:1.2, textTransform:'uppercase', padding:'7px 4px', cursor:'pointer' }}>{t}</button>
+        ))}
+      </div>
+      <div style={{ flex:1, minHeight:0, display: spectraRightView === 'lab' ? 'block' : 'none' }}>
+        <ImageLabPanel apiUrl={API_URL} drawnAOI={drawnAOI} onShowOverlay={showLabOverlay} onClearOverlay={clearLabOverlay} onAdjust={adjustLabOverlay}
+          pointPickActive={pointPickActive} onSetPointPickHandler={setPointPickHandler} />
+      </div>
+      <div style={{ flex:1, minHeight:0, display: spectraRightView === 'intel' ? 'block' : 'none' }}>{intelPanelEl}</div>
+    </div>
+  );
   const rightPanelEl = tab === 'Agri'
     ? <DroughtDashboard drawnAOI={drawnAOI} apiUrl={API_URL} searchedRegionName={aoiRegionName} isMobile={isMobile} onClose={() => setMobilePanel('map')} />
-    : intelPanelEl;
+    : tab === 'Spectra' ? spectraRightEl : intelPanelEl;
 
   const mapEl = (
     <VayuMap onView3dSlot={setView3dSlot} onAreaDrawn={handleManualAreaDrawn} mapRef={mapRef} drawGroupRef={drawGroupRef} intelLayerRef={intelLayerRef} vesselLayerRef={vesselLayerRef} sitesLayerRef={sitesLayerRef} onZoomChange={setMapZoom}
@@ -2889,7 +2957,12 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   return (
     <div style={{ width:'100vw', height:'100vh', position:'relative', display:'flex', flexDirection:'column', overflow:'hidden', background:'#0a0c0f' }}>
       <div style={{ flex:1, minHeight:0, position:'relative', display: isMobile ? 'block' : 'flex', overflow:'hidden' }}>
-        {!isMobile && <div style={{ width:330, flexShrink:0, height:'100%', zIndex:10 }}>{sidebarEl}</div>}
+        {!isMobile && (
+          <div style={{ width:leftW, flexShrink:0, height:'100%', zIndex:10, position:'relative' }}>
+            {sidebarEl}
+            <ResizeHandle axis="x" value={leftW} min={260} max={560} onChange={setLeftW} onReset={resetLeftW} label="Resize left panel" style={{ right:-4 }} />
+          </div>
+        )}
 
         <div style={ isMobile
           ? { position:'absolute', top:0, left:0, right:0, bottom:0, zIndex:1, overflow:'hidden' }
@@ -2902,7 +2975,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
             {mapEl}
             <PlaceSearchBar mapRef={mapRef} drawGroupRef={drawGroupRef} aoiBoundsRef={aoiBoundsRef} onAreaDrawn={handlePlaceSelected} isMobile={isMobile} />
             <MapOverlay result={result} isLoading={isLoading} drawnAOI={drawnAOI} isMobile={isMobile} />
-            <MapLegend legend={spectraLegend} isMobile={isMobile} />
+            <MapLegend legend={labLegend || spectraLegend} isMobile={isMobile} />
           </div>
           {/* orbitalMounted: lazy-mounts OrbitalGlobe the first time the
               user opens the Orbital tab (so the ~1MB Three.js chunk never
@@ -2945,7 +3018,12 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
           )}
         </div>
 
-        {!isMobile && tab !== 'Orbital' && <div style={{ width:290, flexShrink:0, height:'100%', zIndex:10 }}>{rightPanelEl}</div>}
+        {!isMobile && tab !== 'Orbital' && (
+          <div style={{ width:rightW, flexShrink:0, height:'100%', zIndex:10, position:'relative' }}>
+            {rightPanelEl}
+            <ResizeHandle axis="x" grow="negative" value={rightW} min={260} max={labRight ? 760 : 520} onChange={setRightW} onReset={resetRightW} label="Resize right panel" style={{ left:-4 }} />
+          </div>
+        )}
       </div>
 
       <CommandBar open={cmdOpen} onClose={() => setCmdOpen(false)} tabs={allowedTabs} apiUrl={API_URL} onCommand={handleCommand} />

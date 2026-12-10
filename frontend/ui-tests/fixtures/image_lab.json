@@ -1,0 +1,1600 @@
+{
+ "catalog": {
+  "bands": [
+   {
+    "id": "B1",
+    "name": "Aerosols",
+    "resolution_m": 60,
+    "wavelength_nm": 443.9,
+    "wavelength_nm_s2b": 442.3
+   },
+   {
+    "id": "B2",
+    "name": "Blue",
+    "resolution_m": 10,
+    "wavelength_nm": 496.6,
+    "wavelength_nm_s2b": 492.1
+   },
+   {
+    "id": "B3",
+    "name": "Green",
+    "resolution_m": 10,
+    "wavelength_nm": 560.0,
+    "wavelength_nm_s2b": 559.0
+   },
+   {
+    "id": "B4",
+    "name": "Red",
+    "resolution_m": 10,
+    "wavelength_nm": 664.5,
+    "wavelength_nm_s2b": 665.0
+   },
+   {
+    "id": "B5",
+    "name": "Red Edge 1",
+    "resolution_m": 20,
+    "wavelength_nm": 703.9,
+    "wavelength_nm_s2b": 703.8
+   },
+   {
+    "id": "B6",
+    "name": "Red Edge 2",
+    "resolution_m": 20,
+    "wavelength_nm": 740.2,
+    "wavelength_nm_s2b": 739.1
+   },
+   {
+    "id": "B7",
+    "name": "Red Edge 3",
+    "resolution_m": 20,
+    "wavelength_nm": 782.5,
+    "wavelength_nm_s2b": 779.7
+   },
+   {
+    "id": "B8",
+    "name": "NIR",
+    "resolution_m": 10,
+    "wavelength_nm": 835.1,
+    "wavelength_nm_s2b": 833.0
+   },
+   {
+    "id": "B8A",
+    "name": "Red Edge 4 (narrow NIR)",
+    "resolution_m": 20,
+    "wavelength_nm": 864.8,
+    "wavelength_nm_s2b": 864.0
+   },
+   {
+    "id": "B9",
+    "name": "Water vapour",
+    "resolution_m": 60,
+    "wavelength_nm": 945.0,
+    "wavelength_nm_s2b": 943.2
+   },
+   {
+    "id": "B11",
+    "name": "SWIR 1",
+    "resolution_m": 20,
+    "wavelength_nm": 1613.7,
+    "wavelength_nm_s2b": 1610.4
+   },
+   {
+    "id": "B12",
+    "name": "SWIR 2",
+    "resolution_m": 20,
+    "wavelength_nm": 2202.4,
+    "wavelength_nm_s2b": 2185.7
+   }
+  ],
+  "composites": [
+   {
+    "bands": [
+     "B4",
+     "B3",
+     "B2"
+    ],
+    "citation": "Standard true-colour composite (Sentinel Hub custom-scripts, Sentinel-2 simple RGB composites).",
+    "id": "natural_color",
+    "label": "Natural colour (B4-B3-B2)",
+    "notes": "",
+    "reveals": "What the eye would see \u2014 the reference view to compare every other composite against."
+   },
+   {
+    "bands": [
+     "B8",
+     "B4",
+     "B3"
+    ],
+    "citation": "NASA Earth Observatory (R. Simmon), BAER feature \u2014 NIR/red/green composite description; band set per Sentinel Hub custom-scripts 'Color Infrared'.",
+    "id": "color_infrared",
+    "label": "Colour infrared \u2014 vegetation health (B8-B4-B3)",
+    "notes": "NIR over dense vegetation often exceeds the fixed display stretch \u2014 check the per-channel clipped share.",
+    "reveals": "Vegetation vigour: intact vegetation reflects near-infrared strongly and appears red; bare ground appears light; burned areas absorb all three bands and appear dark."
+   },
+   {
+    "bands": [
+     "B12",
+     "B8A",
+     "B4"
+    ],
+    "citation": "Sentinel education band list (B12, B8A, B4) as reproduced in the QGIS-in-Mineral-Exploration docs and GISGeography; burn/smoke behaviour per NASA Earth Observatory fire-imagery captions (Landsat SWIR/NIR composites) and the Sentinel Hub custom-scripts SWIR description.",
+    "id": "swir",
+    "label": "Short-wave infrared \u2014 burn scars, haze (B12-B8A-B4)",
+    "notes": "Sentinel Hub's own script for this composite uses B08 (not B8A) in the green channel; B8A follows the Sentinel education list.",
+    "reveals": "Burn scars and bare/built-up ground: newly burned land reflects strongly in SWIR, vegetation shows in shades of green, bare soil and built-up areas in brown. SWIR light penetrates haze and many kinds of smoke, so ground can be visible where true colour is washed out \u2014 but thick cloud still blocks it."
+   },
+   {
+    "bands": [
+     "B12",
+     "B11",
+     "B8A"
+    ],
+    "citation": "Sentinel education band list ('Atmospheric Penetration'); description after the BD-SAT dataset paper (arXiv:2406.05912).",
+    "id": "atmospheric_penetration",
+    "label": "Atmospheric penetration (B12-B11-B8A)",
+    "notes": "BD-SAT lists B8 rather than B8A for the third band; B8A follows the Sentinel education list.",
+    "reveals": "Built from the two SWIR bands plus narrow NIR to look through atmospheric haze; the result resembles false-colour infrared while staying clear, and water, snow and ice are sharply delineated."
+   },
+   {
+    "bands": [
+     "B11",
+     "B8",
+     "B2"
+    ],
+    "citation": "Sentinel Hub custom-scripts 'Agriculture' composite (B11, B08, B02); also the Sentinel education band list.",
+    "id": "agriculture",
+    "label": "Agriculture \u2014 crop health & moisture (B11-B8-B2)",
+    "notes": "",
+    "reveals": "Crop health and moisture: SWIR is sensitive to water in plants and soil, NIR to dense vegetation; healthy dense vegetation appears dark green."
+   },
+   {
+    "bands": [
+     "B12",
+     "B11",
+     "B2"
+    ],
+    "citation": "Sentinel Hub custom-scripts 'Geology' composite (B12, B11, B02); also GISGeography's Sentinel-2 band-combination guide.",
+    "id": "geology",
+    "label": "Geology \u2014 rock & soil contrast (B12-B11-B2)",
+    "notes": "The QGIS-in-Mineral-Exploration docs list a second geology recipe (B12, B4, B2); B12-B11-B2 is the one most sources agree on.",
+    "reveals": "Rock and soil contrasts: different rock types reflect SWIR light differently, so lithological boundaries and faults can stand out where true colour looks uniform."
+   }
+  ],
+  "functions": [
+   "abs",
+   "exp",
+   "log",
+   "max",
+   "min",
+   "sqrt"
+  ],
+  "indices": [
+   {
+    "citation": "Rouse et al. 1974",
+    "default_max": 0.8,
+    "default_min": -0.2,
+    "default_palette": "rdylgn",
+    "expression": "(B8-B4)/(B8+B4)",
+    "id": "ndvi",
+    "label": "NDVI \u2014 Normalized Difference Vegetation Index"
+   },
+   {
+    "citation": "McFeeters 1996",
+    "default_max": 0.5,
+    "default_min": -0.5,
+    "default_palette": "brbg",
+    "expression": "(B3-B8)/(B3+B8)",
+    "id": "ndwi",
+    "label": "NDWI \u2014 Normalized Difference Water Index (McFeeters)"
+   },
+   {
+    "citation": "Xu 2006",
+    "default_max": 0.5,
+    "default_min": -0.5,
+    "default_palette": "brbg",
+    "expression": "(B3-B11)/(B3+B11)",
+    "id": "mndwi",
+    "label": "MNDWI \u2014 Modified NDWI"
+   },
+   {
+    "citation": "Zha et al. 2003",
+    "default_max": 0.3,
+    "default_min": -0.3,
+    "default_palette": "ylorrd",
+    "expression": "(B11-B8)/(B11+B8)",
+    "id": "ndbi",
+    "label": "NDBI \u2014 Normalized Difference Built-up Index"
+   },
+   {
+    "citation": "Huete 1988",
+    "default_max": 0.8,
+    "default_min": -0.2,
+    "default_palette": "rdylgn",
+    "expression": "1.5*(B8-B4)/(B8+B4+0.5)",
+    "id": "savi",
+    "label": "SAVI \u2014 Soil-Adjusted Vegetation Index"
+   },
+   {
+    "citation": "Huete et al. 2002 (MODIS EVI algorithm)",
+    "default_max": 0.8,
+    "default_min": -0.2,
+    "default_palette": "rdylgn",
+    "expression": "2.5*(B8-B4)/(B8+6*B4-7.5*B2+1)",
+    "id": "evi",
+    "label": "EVI \u2014 Enhanced Vegetation Index"
+   },
+   {
+    "citation": "Hall et al. 1995",
+    "default_max": 0.8,
+    "default_min": -0.2,
+    "default_palette": "snow",
+    "expression": "(B3-B11)/(B3+B11)",
+    "id": "ndsi",
+    "label": "NDSI \u2014 Normalized Difference Snow Index"
+   },
+   {
+    "citation": "Gao 1996 (published as NDWI; also called NDMI)",
+    "default_max": 0.6,
+    "default_min": -0.3,
+    "default_palette": "brbg",
+    "expression": "(B8-B11)/(B8+B11)",
+    "id": "ndmi",
+    "label": "NDMI \u2014 Normalized Difference Moisture Index (Gao's NDWI)"
+   },
+   {
+    "citation": "Gitelson & Merzlyak 1994",
+    "default_max": 0.6,
+    "default_min": -0.1,
+    "default_palette": "rdylgn",
+    "expression": "(B8-B5)/(B8+B5)",
+    "id": "ndre",
+    "label": "NDRE \u2014 Normalized Difference Red Edge Index"
+   },
+   {
+    "citation": "Qi et al. 1994",
+    "default_max": 0.8,
+    "default_min": -0.2,
+    "default_palette": "rdylgn",
+    "expression": "(2*B8+1-sqrt((2*B8+1)^2-8*(B8-B4)))/2",
+    "id": "msavi2",
+    "label": "MSAVI2 \u2014 Modified Soil-Adjusted Vegetation Index"
+   },
+   {
+    "citation": "Key & Benson 2006; Garc\u00eda & Caselles 1991",
+    "default_max": 0.8,
+    "default_min": -0.5,
+    "default_palette": "rdylgn",
+    "expression": "(B8-B12)/(B8+B12)",
+    "id": "nbr",
+    "label": "NBR \u2014 Normalized Burn Ratio"
+   }
+  ],
+  "limits": {
+   "analysis_scale_m": 20,
+   "fixed_reflectance_stretch": [
+    0.0,
+    0.3
+   ],
+   "gamma_max": 5.0,
+   "gamma_min": 0.1,
+   "histogram_bins": 64,
+   "max_expression_chars": 200,
+   "max_scenes_listed": 120,
+   "max_window_days": 366
+  },
+  "palettes": [
+   {
+    "colors": [
+     "#000000",
+     "#ffffff"
+    ],
+    "id": "gray",
+    "label": "Grayscale"
+   },
+   {
+    "colors": [
+     "#440154",
+     "#3b528b",
+     "#21918c",
+     "#5ec962",
+     "#fde725"
+    ],
+    "id": "viridis",
+    "label": "Viridis"
+   },
+   {
+    "colors": [
+     "#000004",
+     "#51127c",
+     "#b73779",
+     "#fc8961",
+     "#fcfdbf"
+    ],
+    "id": "magma",
+    "label": "Magma"
+   },
+   {
+    "colors": [
+     "#d73027",
+     "#fc8d59",
+     "#ffffbf",
+     "#91cf60",
+     "#1a9850"
+    ],
+    "id": "rdylgn",
+    "label": "Red-Yellow-Green"
+   },
+   {
+    "colors": [
+     "#eff3ff",
+     "#bdd7e7",
+     "#6baed6",
+     "#3182bd",
+     "#08519c"
+    ],
+    "id": "blues",
+    "label": "Blues"
+   },
+   {
+    "colors": [
+     "#8c510a",
+     "#f6e8c3",
+     "#c7eae5",
+     "#01665e"
+    ],
+    "id": "brbg",
+    "label": "Brown-Teal"
+   },
+   {
+    "colors": [
+     "#ffffcc",
+     "#fed976",
+     "#fd8d3c",
+     "#e31a1c"
+    ],
+    "id": "ylorrd",
+    "label": "Yellow-Orange-Red"
+   },
+   {
+    "colors": [
+     "#08306b",
+     "#4292c6",
+     "#c6dbef",
+     "#ffffff"
+    ],
+    "id": "snow",
+    "label": "Deep blue to white"
+   }
+  ],
+  "sensor": "Sentinel-2 SR Harmonized (COPERNICUS/S2_SR_HARMONIZED)"
+ },
+ "export": {
+  "channels": [
+   "R (B4)",
+   "G (B3)",
+   "B (B2)"
+  ],
+  "geotiff_url": "https://download.example/geotiff",
+  "notes": [
+   "GeoTIFF: raw (unstretched) values of the channels listed, georeferenced, reflectance 0-1.",
+   "PNG: the picture exactly as displayed with your stretch; it is not georeferenced and is not for measurement."
+  ],
+  "png_url": "https://thumb.example/preview.png",
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 1,
+   "start": "2026-10-01"
+  }
+ },
+ "export_no_tif": {
+  "channels": [
+   "R (B4)",
+   "G (B3)",
+   "B (B2)"
+  ],
+  "geotiff_url": null,
+  "notes": [
+   "GeoTIFF: raw (unstretched) values of the channels listed, georeferenced, reflectance 0-1.",
+   "PNG: the picture exactly as displayed with your stretch; it is not georeferenced and is not for measurement.",
+   "The GeoTIFF is unavailable: the area is probably too large at this scale. Choose a coarser scale or a smaller area."
+  ],
+  "png_url": "https://thumb.example/preview.png",
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 1,
+   "start": "2026-10-01"
+  }
+ },
+ "expr_bad": {
+  "error": "Expected ')'.",
+  "ok": false,
+  "position": 6
+ },
+ "expr_ok": {
+  "bands": [
+   "B4",
+   "B8"
+  ],
+  "normalized": "((B8-B4)/(B8+B4))",
+  "ok": true
+ },
+ "render": {
+  "layer": {
+   "bands": [
+    "B4",
+    "B3",
+    "B2"
+   ],
+   "kind": "rgb"
+  },
+  "note": "Display only: the stretch, gamma and colours change how the numbers are drawn, not the numbers.",
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "tile_url": "https://tiles.example/10/{z}/{x}/{y}",
+  "vis_params": {
+   "bands": [
+    "ch0",
+    "ch1",
+    "ch2"
+   ],
+   "gamma": 1.0,
+   "max": [
+    0.3,
+    0.3,
+    0.3
+   ],
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "scenes": {
+  "note": "Cloud % is the granule's own metadata figure, not a measure over your area.",
+  "scenes": [
+   {
+    "cloud_pct": 3.2,
+    "date": "2026-10-05",
+    "id": "20261005T050000_20261005T050500_T43RGP"
+   },
+   {
+    "cloud_pct": 41.7,
+    "date": "2026-10-10",
+    "id": "20261010T050000_20261010T050500_T43RGP"
+   }
+  ],
+  "total": 2,
+  "truncated": false
+ },
+ "spectrum_area": {
+  "bands": [
+   {
+    "band": "B1",
+    "name": "Aerosols",
+    "reflectance": 0.2583,
+    "resolution_m": 60,
+    "std": 0.0874,
+    "wavelength_nm": 443.9
+   },
+   {
+    "band": "B2",
+    "name": "Blue",
+    "reflectance": 0.2177,
+    "resolution_m": 10,
+    "std": 0.0747,
+    "wavelength_nm": 496.6
+   },
+   {
+    "band": "B3",
+    "name": "Green",
+    "reflectance": 0.1986,
+    "resolution_m": 10,
+    "std": 0.0909,
+    "wavelength_nm": 560.0
+   },
+   {
+    "band": "B4",
+    "name": "Red",
+    "reflectance": 0.2138,
+    "resolution_m": 10,
+    "std": 0.0982,
+    "wavelength_nm": 664.5
+   },
+   {
+    "band": "B5",
+    "name": "Red Edge 1",
+    "reflectance": 0.2563,
+    "resolution_m": 20,
+    "std": 0.078,
+    "wavelength_nm": 703.9
+   },
+   {
+    "band": "B6",
+    "name": "Red Edge 2",
+    "reflectance": 0.1946,
+    "resolution_m": 20,
+    "std": 0.0875,
+    "wavelength_nm": 740.2
+   },
+   {
+    "band": "B7",
+    "name": "Red Edge 3",
+    "reflectance": 0.1685,
+    "resolution_m": 20,
+    "std": 0.0509,
+    "wavelength_nm": 782.5
+   },
+   {
+    "band": "B8",
+    "name": "NIR",
+    "reflectance": 0.1984,
+    "resolution_m": 10,
+    "std": 0.07,
+    "wavelength_nm": 835.1
+   },
+   {
+    "band": "B8A",
+    "name": "Red Edge 4 (narrow NIR)",
+    "reflectance": 0.216,
+    "resolution_m": 20,
+    "std": 0.0696,
+    "wavelength_nm": 864.8
+   },
+   {
+    "band": "B9",
+    "name": "Water vapour",
+    "reflectance": 0.2038,
+    "resolution_m": 60,
+    "std": 0.0718,
+    "wavelength_nm": 945.0
+   },
+   {
+    "band": "B11",
+    "name": "SWIR 1",
+    "reflectance": 0.2213,
+    "resolution_m": 20,
+    "std": 0.0777,
+    "wavelength_nm": 1613.7
+   },
+   {
+    "band": "B12",
+    "name": "SWIR 2",
+    "reflectance": 0.1785,
+    "resolution_m": 20,
+    "std": 0.0909,
+    "wavelength_nm": 2202.4
+   }
+  ],
+  "expression_value": null,
+  "has_data": true,
+  "mode": "aoi",
+  "note": "Mean and standard deviation over the unmasked pixels of the area.",
+  "sampling": "aoi",
+  "sampling_note": null,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "wavelength_note": "Centre wavelengths are Sentinel-2A's (Sentinel-2B differs by up to about 17 nm)."
+ },
+ "spectrum_masked": {
+  "bands": [
+   {
+    "band": "B1",
+    "name": "Aerosols",
+    "reflectance": null,
+    "resolution_m": 60,
+    "wavelength_nm": 443.9
+   },
+   {
+    "band": "B2",
+    "name": "Blue",
+    "reflectance": null,
+    "resolution_m": 10,
+    "wavelength_nm": 496.6
+   },
+   {
+    "band": "B3",
+    "name": "Green",
+    "reflectance": null,
+    "resolution_m": 10,
+    "wavelength_nm": 560.0
+   },
+   {
+    "band": "B4",
+    "name": "Red",
+    "reflectance": null,
+    "resolution_m": 10,
+    "wavelength_nm": 664.5
+   },
+   {
+    "band": "B5",
+    "name": "Red Edge 1",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 703.9
+   },
+   {
+    "band": "B6",
+    "name": "Red Edge 2",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 740.2
+   },
+   {
+    "band": "B7",
+    "name": "Red Edge 3",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 782.5
+   },
+   {
+    "band": "B8",
+    "name": "NIR",
+    "reflectance": null,
+    "resolution_m": 10,
+    "wavelength_nm": 835.1
+   },
+   {
+    "band": "B8A",
+    "name": "Red Edge 4 (narrow NIR)",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 864.8
+   },
+   {
+    "band": "B9",
+    "name": "Water vapour",
+    "reflectance": null,
+    "resolution_m": 60,
+    "wavelength_nm": 945.0
+   },
+   {
+    "band": "B11",
+    "name": "SWIR 1",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 1613.7
+   },
+   {
+    "band": "B12",
+    "name": "SWIR 2",
+    "reflectance": null,
+    "resolution_m": 20,
+    "wavelength_nm": 2202.4
+   }
+  ],
+  "expression_value": null,
+  "has_data": false,
+  "mode": "point",
+  "note": "One pixel on the 10 m grid (20 m and 60 m bands are resampled to it). A single pixel is noisy: compare several points or use the area mean.",
+  "point": {
+   "lat": 1,
+   "lon": 1
+  },
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 1,
+   "start": "2026-10-01"
+  },
+  "wavelength_note": "Centre wavelengths are Sentinel-2A's (Sentinel-2B differs by up to about 17 nm)."
+ },
+ "spectrum_point": {
+  "bands": [
+   {
+    "band": "B1",
+    "name": "Aerosols",
+    "reflectance": 0.3558,
+    "resolution_m": 60,
+    "wavelength_nm": 443.9
+   },
+   {
+    "band": "B2",
+    "name": "Blue",
+    "reflectance": 0.1535,
+    "resolution_m": 10,
+    "wavelength_nm": 496.6
+   },
+   {
+    "band": "B3",
+    "name": "Green",
+    "reflectance": 0.1885,
+    "resolution_m": 10,
+    "wavelength_nm": 560.0
+   },
+   {
+    "band": "B4",
+    "name": "Red",
+    "reflectance": 0.2208,
+    "resolution_m": 10,
+    "wavelength_nm": 664.5
+   },
+   {
+    "band": "B5",
+    "name": "Red Edge 1",
+    "reflectance": 0.141,
+    "resolution_m": 20,
+    "wavelength_nm": 703.9
+   },
+   {
+    "band": "B6",
+    "name": "Red Edge 2",
+    "reflectance": 0.0649,
+    "resolution_m": 20,
+    "wavelength_nm": 740.2
+   },
+   {
+    "band": "B7",
+    "name": "Red Edge 3",
+    "reflectance": 0.1725,
+    "resolution_m": 20,
+    "wavelength_nm": 782.5
+   },
+   {
+    "band": "B8",
+    "name": "NIR",
+    "reflectance": 0.0839,
+    "resolution_m": 10,
+    "wavelength_nm": 835.1
+   },
+   {
+    "band": "B8A",
+    "name": "Red Edge 4 (narrow NIR)",
+    "reflectance": 0.1707,
+    "resolution_m": 20,
+    "wavelength_nm": 864.8
+   },
+   {
+    "band": "B9",
+    "name": "Water vapour",
+    "reflectance": 0.1916,
+    "resolution_m": 60,
+    "wavelength_nm": 945.0
+   },
+   {
+    "band": "B11",
+    "name": "SWIR 1",
+    "reflectance": 0.1275,
+    "resolution_m": 20,
+    "wavelength_nm": 1613.7
+   },
+   {
+    "band": "B12",
+    "name": "SWIR 2",
+    "reflectance": 0.0765,
+    "resolution_m": 20,
+    "wavelength_nm": 2202.4
+   }
+  ],
+  "expression_value": null,
+  "has_data": true,
+  "mode": "point",
+  "note": "One pixel on the 10 m grid (20 m and 60 m bands are resampled to it). A single pixel is noisy: compare several points or use the area mean.",
+  "point": {
+   "lat": 1,
+   "lon": 2
+  },
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "wavelength_note": "Centre wavelengths are Sentinel-2A's (Sentinel-2B differs by up to about 17 nm)."
+ },
+ "spectrum_point_expr": {
+  "bands": [
+   {
+    "band": "B1",
+    "name": "Aerosols",
+    "reflectance": 0.3558,
+    "resolution_m": 60,
+    "wavelength_nm": 443.9
+   },
+   {
+    "band": "B2",
+    "name": "Blue",
+    "reflectance": 0.1535,
+    "resolution_m": 10,
+    "wavelength_nm": 496.6
+   },
+   {
+    "band": "B3",
+    "name": "Green",
+    "reflectance": 0.1885,
+    "resolution_m": 10,
+    "wavelength_nm": 560.0
+   },
+   {
+    "band": "B4",
+    "name": "Red",
+    "reflectance": 0.2208,
+    "resolution_m": 10,
+    "wavelength_nm": 664.5
+   },
+   {
+    "band": "B5",
+    "name": "Red Edge 1",
+    "reflectance": 0.141,
+    "resolution_m": 20,
+    "wavelength_nm": 703.9
+   },
+   {
+    "band": "B6",
+    "name": "Red Edge 2",
+    "reflectance": 0.0649,
+    "resolution_m": 20,
+    "wavelength_nm": 740.2
+   },
+   {
+    "band": "B7",
+    "name": "Red Edge 3",
+    "reflectance": 0.1725,
+    "resolution_m": 20,
+    "wavelength_nm": 782.5
+   },
+   {
+    "band": "B8",
+    "name": "NIR",
+    "reflectance": 0.0839,
+    "resolution_m": 10,
+    "wavelength_nm": 835.1
+   },
+   {
+    "band": "B8A",
+    "name": "Red Edge 4 (narrow NIR)",
+    "reflectance": 0.1707,
+    "resolution_m": 20,
+    "wavelength_nm": 864.8
+   },
+   {
+    "band": "B9",
+    "name": "Water vapour",
+    "reflectance": 0.1916,
+    "resolution_m": 60,
+    "wavelength_nm": 945.0
+   },
+   {
+    "band": "B11",
+    "name": "SWIR 1",
+    "reflectance": 0.1275,
+    "resolution_m": 20,
+    "wavelength_nm": 1613.7
+   },
+   {
+    "band": "B12",
+    "name": "SWIR 2",
+    "reflectance": 0.0765,
+    "resolution_m": 20,
+    "wavelength_nm": 2202.4
+   }
+  ],
+  "expression_value": -0.44938,
+  "has_data": true,
+  "mode": "point",
+  "note": "One pixel on the 10 m grid (20 m and 60 m bands are resampled to it). A single pixel is noisy: compare several points or use the area mean.",
+  "point": {
+   "lat": 1,
+   "lon": 2
+  },
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "wavelength_note": "Centre wavelengths are Sentinel-2A's (Sentinel-2B differs by up to about 17 nm)."
+ },
+ "stats_ndvi": {
+  "channels": [
+   {
+    "has_data": true,
+    "histogram": {
+     "bins": 64,
+     "counts": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1
+     ],
+     "hi": 0.50742,
+     "lo": -0.52207
+    },
+    "histogram_note": null,
+    "label": "((B8-B4)/(B8+B4))",
+    "max": 0.50742,
+    "mean": -0.00459,
+    "min": -0.52207,
+    "name": "ch0",
+    "p1": -0.51424,
+    "p2": -0.5064,
+    "p5": -0.48289,
+    "p50": -0.04774,
+    "p95": 0.47099,
+    "p98": 0.49285,
+    "p99": 0.50013,
+    "std": 0.34263,
+    "suggested": {
+     "mean_2sd": [
+      -0.52207,
+      0.50742
+     ],
+     "minmax": [
+      -0.52207,
+      0.50742
+     ],
+     "p1_p99": [
+      -0.51424,
+      0.50013
+     ],
+     "p2_p98": [
+      -0.5064,
+      0.49285
+     ],
+     "p5_p95": [
+      -0.48289,
+      0.47099
+     ]
+    }
+   }
+  ],
+  "has_data": true,
+  "layer": {
+   "bands": [
+    "B4",
+    "B8"
+   ],
+   "expression": "((B8-B4)/(B8+B4))",
+   "kind": "expression"
+  },
+  "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
+  "sampling": "aoi",
+  "sampling_note": null,
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "valid_pixel_fraction": 1.0
+ },
+ "stats_nodata": {
+  "channels": [
+   {
+    "has_data": false,
+    "histogram": null,
+    "histogram_note": "No histogram: this channel has no data, or no spread, over the area.",
+    "label": "B8",
+    "max": null,
+    "mean": null,
+    "min": null,
+    "name": "ch0",
+    "p1": null,
+    "p2": null,
+    "p5": null,
+    "p50": null,
+    "p95": null,
+    "p98": null,
+    "p99": null,
+    "std": null,
+    "suggested": {
+     "mean_2sd": null,
+     "minmax": null,
+     "p1_p99": null,
+     "p2_p98": null,
+     "p5_p95": null
+    }
+   }
+  ],
+  "has_data": false,
+  "layer": {
+   "bands": [
+    "B8"
+   ],
+   "kind": "single"
+  },
+  "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
+  "sampling": "aoi",
+  "sampling_note": null,
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 1,
+   "start": "2026-10-01"
+  },
+  "valid_pixel_fraction": 0.0
+ },
+ "stats_rgb": {
+  "channels": [
+   {
+    "has_data": true,
+    "histogram": {
+     "bins": 64,
+     "counts": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1
+     ],
+     "hi": 0.36385,
+     "lo": 0.04915
+    },
+    "histogram_note": null,
+    "label": "R (B4)",
+    "max": 0.36385,
+    "mean": 0.21376,
+    "min": 0.04915,
+    "name": "ch0",
+    "p1": 0.05354,
+    "p2": 0.05792,
+    "p5": 0.07109,
+    "p50": 0.22432,
+    "p95": 0.35729,
+    "p98": 0.36122,
+    "p99": 0.36254,
+    "std": 0.09817,
+    "suggested": {
+     "mean_2sd": [
+      0.04915,
+      0.36385
+     ],
+     "minmax": [
+      0.04915,
+      0.36385
+     ],
+     "p1_p99": [
+      0.05354,
+      0.36254
+     ],
+     "p2_p98": [
+      0.05792,
+      0.36122
+     ],
+     "p5_p95": [
+      0.07109,
+      0.35729
+     ]
+    }
+   },
+   {
+    "has_data": true,
+    "histogram": {
+     "bins": 64,
+     "counts": [
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "hi": 0.3837,
+     "lo": 0.07925
+    },
+    "histogram_note": null,
+    "label": "G (B3)",
+    "max": 0.3837,
+    "mean": 0.19858,
+    "min": 0.07925,
+    "name": "ch1",
+    "p1": 0.081,
+    "p2": 0.08276,
+    "p5": 0.08802,
+    "p50": 0.18122,
+    "p95": 0.34215,
+    "p98": 0.36708,
+    "p99": 0.37539,
+    "std": 0.09088,
+    "suggested": {
+     "mean_2sd": [
+      0.07925,
+      0.38034
+     ],
+     "minmax": [
+      0.07925,
+      0.3837
+     ],
+     "p1_p99": [
+      0.081,
+      0.37539
+     ],
+     "p2_p98": [
+      0.08276,
+      0.36708
+     ],
+     "p5_p95": [
+      0.08802,
+      0.34215
+     ]
+    }
+   },
+   {
+    "has_data": true,
+    "histogram": {
+     "bins": 64,
+     "counts": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1
+     ],
+     "hi": 0.3231,
+     "lo": 0.08635
+    },
+    "histogram_note": null,
+    "label": "B (B2)",
+    "max": 0.3231,
+    "mean": 0.21767,
+    "min": 0.08635,
+    "name": "ch2",
+    "p1": 0.09225,
+    "p2": 0.09816,
+    "p5": 0.11586,
+    "p50": 0.20265,
+    "p95": 0.31759,
+    "p98": 0.32089,
+    "p99": 0.322,
+    "std": 0.07474,
+    "suggested": {
+     "mean_2sd": [
+      0.08635,
+      0.3231
+     ],
+     "minmax": [
+      0.08635,
+      0.3231
+     ],
+     "p1_p99": [
+      0.09225,
+      0.322
+     ],
+     "p2_p98": [
+      0.09816,
+      0.32089
+     ],
+     "p5_p95": [
+      0.11586,
+      0.31759
+     ]
+    }
+   }
+  ],
+  "has_data": true,
+  "layer": {
+   "bands": [
+    "B4",
+    "B3",
+    "B2"
+   ],
+   "kind": "rgb"
+  },
+  "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
+  "sampling": "aoi",
+  "sampling_note": null,
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "valid_pixel_fraction": 1.0
+ },
+ "stats_single": {
+  "channels": [
+   {
+    "has_data": true,
+    "histogram": {
+     "bins": 64,
+     "counts": [
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1
+     ],
+     "hi": 0.2947,
+     "lo": 0.0839
+    },
+    "histogram_note": null,
+    "label": "B8",
+    "max": 0.2947,
+    "mean": 0.19837,
+    "min": 0.0839,
+    "name": "ch0",
+    "p1": 0.08587,
+    "p2": 0.08785,
+    "p5": 0.09376,
+    "p50": 0.21408,
+    "p95": 0.29219,
+    "p98": 0.29369,
+    "p99": 0.2942,
+    "std": 0.06999,
+    "suggested": {
+     "mean_2sd": [
+      0.0839,
+      0.2947
+     ],
+     "minmax": [
+      0.0839,
+      0.2947
+     ],
+     "p1_p99": [
+      0.08587,
+      0.2942
+     ],
+     "p2_p98": [
+      0.08785,
+      0.29369
+     ],
+     "p5_p95": [
+      0.09376,
+      0.29219
+     ]
+    }
+   }
+  ],
+  "has_data": true,
+  "layer": {
+   "bands": [
+    "B8"
+   ],
+   "kind": "single"
+  },
+  "note": "Statistics are over the pixels that are not masked. The histogram covers the 1st to 99th percentile range plus a 10% margin; values outside it are left out of the bars.",
+  "sampling": "aoi",
+  "sampling_note": null,
+  "scale_m": 20,
+  "source": {
+   "cloud_mask": true,
+   "collection": "COPERNICUS/S2_SR_HARMONIZED",
+   "end": "2026-11-30",
+   "mode": "median_composite",
+   "reflectance_scale": "DN / 10000",
+   "scene_count": 2,
+   "start": "2026-10-01"
+  },
+  "valid_pixel_fraction": 1.0
+ }
+}

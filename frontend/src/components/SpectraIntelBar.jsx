@@ -20,6 +20,8 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import SparkChart from './SparkChart';
+import ResizeHandle from './ResizeHandle';
+import { usePersistentSize } from '../hooks/usePersistentSize';
 
 const S = {
   mono: "'JetBrains Mono','Courier New',monospace",
@@ -288,9 +290,13 @@ function ReferenceTab({ isMobile }) {
 export default function SpectraIntelBar({ apiUrl, drawnAOI, isMobile }) {
   const [open, setOpen] = useState(true);
   const [view, setView] = useState('timeseries'); // 'timeseries' | 'change' | 'reference'
+  // The content height can be dragged (desktop): up to 70% of the window, remembered between visits.
+  const maxH = Math.max(200, Math.round((typeof window !== 'undefined' ? window.innerHeight : 800) * 0.7));
+  const [contentH, setContentH, resetContentH] = usePersistentSize('vayu.panel.spectraBar', 300, 140, maxH);
 
   return (
-    <div style={{ flexShrink: 0, background: S.surface, borderTop: `1px solid ${S.border}`, display: 'flex', flexDirection: 'column' }}>
+    <div style={{ flexShrink: 0, background: S.surface, borderTop: `1px solid ${S.border}`, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      {!isMobile && open && <ResizeHandle axis="y" grow="negative" value={contentH} min={140} max={maxH} onChange={setContentH} onReset={resetContentH} label="Resize analysis panel" />}
       <button onClick={() => setOpen(o => !o)} style={{
         display: 'flex', alignItems: 'center', gap: 10, padding: '7px 16px', background: 'none', border: 'none',
         borderBottom: open ? `1px solid ${S.border}` : 'none', cursor: 'pointer', width: '100%', textAlign: 'left',
@@ -316,7 +322,7 @@ export default function SpectraIntelBar({ apiUrl, drawnAOI, isMobile }) {
       )}
 
       {open && (
-        <div style={{ height: 300, overflowY: 'auto', padding: '14px 16px' }}>
+        <div data-spectra-bar-content style={{ height: isMobile ? 300 : contentH, overflowY: 'auto', padding: '14px 16px' }}>
           {view === 'timeseries' && <TimeSeriesTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
           {view === 'change' && <ChangeDetectionTab apiUrl={apiUrl} drawnAOI={drawnAOI} />}
           {view === 'reference' && <ReferenceTab isMobile={isMobile} />}
