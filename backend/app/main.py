@@ -26,6 +26,7 @@ from .api.layers_endpoints import router as layers_router
 from .api.reporting_endpoints import router as reporting_router
 from .api.auth_endpoints import router as auth_router
 from .api.remote_sensing_endpoints import router as remote_sensing_router
+from .api.agent_endpoints import router as agent_router
 from .api.image_lab_endpoints import router as image_lab_router
 from .api.realestate_endpoints import router as realestate_router
 from .api.cache_endpoints import router as cache_router
@@ -106,6 +107,7 @@ app.include_router(layers_router,    prefix="/api/v1")
 app.include_router(reporting_router, prefix="/api/v1")
 app.include_router(auth_router,      prefix="/api/v1")
 app.include_router(remote_sensing_router, prefix="/api/v1")
+app.include_router(agent_router, prefix="/api/v1")
 app.include_router(image_lab_router, prefix="/api/v1")
 app.include_router(realestate_router, prefix="/api/v1")
 app.include_router(cache_router)                       # GET /health/cache (no prefix, next to /health)

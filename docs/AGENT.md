@@ -1,0 +1,47 @@
+# Vayu agent (chat that plans and runs tools)
+
+Status: backend built and mock-tested (phases 0-1); chat screen, map-only view and downloads follow in the frontend. **Nothing here has run against live Earth Engine or live Nominatim** (the dev sandbox cannot reach them). See "Live checks".
+
+## What it does
+A person types a request ("deforestation in Chennai and built-up change in Madurai since 2018"). The agent turns it into a plan, shows what it understood (places, boundaries, period, time estimate), runs the steps **one after another**, streams each result, and ends with a summary. The person never picks a tool or draws an area.
+
+```
+text -> planner (deterministic router; LLM only for what it cannot resolve) -> plan preview
+     -> area resolver (OpenStreetMap boundary, one place at a time, no Earth Engine)
+     -> go-ahead if needed -> serial Earth Engine queue -> cards + summary (SSE) -> map layer on demand
+```
+
+## Decisions (Rohit) and assumptions (mine - change them if wrong)
+- Entry: circular Vayu-logo button, top centre above the location search; opens a full-screen Claude-style chat with a back button to the terminal. Results stay in the chat. A map result opens a map-only view (no tier panels). File downloads are offered as buttons in the chat. *(decided)*
+- Area rule: a place name means the place as generally known ("Chennai" = the city only). The answer states the boundary used (name, OpenStreetMap object, km2); extend-to-larger-area is a follow-up (phase 4, not built). *(decided)*
+- v1 tools (7): forest loss, built-up change, vegetation change, surface-water change, flood extent (radar), burned area, land surface temperature. *(assumed; recommended default)*
+  - Left out on purpose: drought index (the v1 NDDI is being replaced, see the v2 audit) and soil moisture (data coarser than a city).
+- A plan whose estimated time is over 30 s, or that was interpreted by the LLM, or has an ambiguous/point-only/large place, asks for a go-ahead first. *(assumed; recommended default)* The per-tool seconds are ESTIMATES (nothing was timed live).
+- No PDF report yet: downloads are the numbers (CSV) and the boundary (GeoJSON), made in the browser. *(assumed)*
+
+## Honesty rules (all tested)
+- The summary is assembled from each tool's verdict, not written by a model, so it cannot contain a number or a cause the tools did not return. No tool text states a cause.
+- Each tool says what it measures and what it cannot claim. A tool that does not suit the area says so (e.g. no forest in 2000 -> "not applicable"); too little data -> "insufficient". A missing value is never shown as 0; "no flood found" is never "dry"; "no water seen" is never "no water".
+- A window a tool cannot run (e.g. built-up change needs at least 2 years) is reported, not silently changed.
+- A failed step is reported and the plan continues. Results are "as good as the underlying product and not field-validated" (footer on every run).
+- Unplannable request -> a reason and examples, never an invented plan. LLM output is accepted only as JSON that passes the same validation (known tool ids, a real place, valid dates, at most 6 steps).
+
+## Places (services/agent/area.py)
+Nominatim (OpenStreetMap), checked against its docs: `format=jsonv2`, `polygon_geojson=1`, `addressdetails=1`, `limit=5`, `countrycodes` (default `in`, retried without it for a place outside India), jsonv2 fields `category/type/display_name/osm_type/osm_id/address/geojson`. Policy followed: at most 1 request/second process-wide (1.1 s spacing), identifying User-Agent, cached results (30 days), "(c) OpenStreetMap contributors" attribution, base URL switchable with `NOMINATIM_BASE_URL`.
+- Only `boundary`/`place` objects count. A polygon beats a point. A point-only place becomes a clearly labelled 2 km circle ("NOT the place's boundary").
+- Same name with different state/country -> flagged ambiguous with the alternatives listed, and the plan asks for a go-ahead; the person settles it with a state name or OSM reference.
+- Cap 5,000 km2 (ESTIMATE) per analysis; above 1,000 km2 a "coarser sampling" note is added. Polygons are simplified (Douglas-Peucker) to at most 2,000 points, refusing if the area would change by more than 2 % (ESTIMATE).
+- There is no precomputed city table: I cannot fetch real boundaries here, and inventing polygons is not acceptable. Resolved boundaries are cached instead.
+
+## Earth Engine queue (services/agent/executor.py)
+One process-wide FIFO queue, concurrency 1 (`AGENT_EE_CONCURRENCY`), shared by all users of the agent. Geocoding and planning never wait behind it. **The other endpoints (/query, Crops, Spectra, Image Lab) are not behind this queue**, so it bounds the agent's own load only. Per client: one active run, 30 steps per hour (ESTIMATE). Identical steps in a plan run once; results (metrics only) are cached for 7 days keyed by tool + boundary hash + dates + day. Cancel works between steps (a running Earth Engine call cannot be interrupted). Map tile URLs expire, so none is stored: `/agent/layer` builds a fresh one from the run's kept image, or recomputes through the queue.
+
+## API (`/api/v1/agent/...`)
+`GET /tools` - `POST /plan {text, choices}` - `POST /run {plan_id}` (server-sent events: start, step_start, step_result | step_error, done, refused) - `POST /cancel {run_id}` - `POST /layer {run_id, index}`. The run uses the plan the server stored, never geometry sent back by the browser.
+
+## Live checks still to do (with Earth Engine credentials and network)
+1. Each of the 7 `compute_*` functions on a real city boundary: runtime (replace the ESTIMATE seconds), metric key names, behaviour at 1,000-5,000 km2.
+2. Nominatim: what "Chennai", "Madurai", "Aurangabad", "Jaipur" really return (boundary level, ambiguity, polygon size) - the area rule depends on it.
+3. `getMapId` on the masked loss images; tile rendering over a city outline.
+4. Whether restricted-mode Earth Engine really tolerates concurrency 2.
+5. Validation of each tool against real reports; no accuracy may be claimed until then.
