@@ -19,6 +19,12 @@ the same arithmetic and masks (`backend/tests/image_lab_fakes.py`); nothing has 
 - **Export**: GeoTIFF of raw (unstretched) values; PNG of the picture as displayed (not georeferenced).
 - **Layout**: left panel, right panel and the Spectra bottom bar are resizable (drag, arrow keys, double-click resets); sizes are remembered in `localStorage`.
 
+## Gamma
+`display = ((value - min) / (max - min)) ^ (1 / gamma)` after clipping to min..max: gamma > 1 brightens the dark values, gamma < 1 darkens them. It is applied by us
+(`image_lab._styled`) to colour composites and palette layers alike; Earth Engine's own `gamma` option is never sent. Reason (found live): Earth Engine refuses a gamma together
+with a colour palette ("Image.visualize: Cannot provide both a gamma function and a fixed color palette"), and its documentation does not say which way its gamma works.
+The test fake (`image_lab_fakes._check_vis`) now raises on that combination so the mistake cannot pass tests again.
+
 ## Speed ("Working..." on Show on map)
 Show on map draws the picture first: when a fixed range is known (reflectance 0-0.3, or an index's own range) the tiles are requested at once with it, then the
 statistics arrive (histogram, and the percentile stretch if that method is chosen) and the picture is redrawn only if the method needs them. A custom expression has

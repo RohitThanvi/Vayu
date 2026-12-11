@@ -158,12 +158,14 @@ def test_gamma_limits_are_inclusive():
     assert layer(gamma=0.1)["gamma"] == 0.1 and layer(gamma=5.0)["gamma"] == 5.0 and layer(gamma=None)["gamma"] == 1.0
 
 
-def test_build_vis():
+def test_build_vis_never_carries_a_gamma_and_gamma_has_one_defined_direction():
     rgb = lm.build_vis(layer(bands=["B8", "B4", "B3"], mins=[0, 0.01, 0.02], maxs=[0.5, 0.3, 0.2], gamma=1.3))
-    assert rgb == {"bands": ["B8", "B4", "B3"], "min": [0.0, 0.01, 0.02], "max": [0.5, 0.3, 0.2], "gamma": 1.3}
+    assert rgb == {"bands": ["B8", "B4", "B3"], "min": [0.0, 0.01, 0.02], "max": [0.5, 0.3, 0.2]}
     single = lm.build_vis(layer(kind="single", bands=["B11"], mins=[0.05], maxs=[0.4], gamma=0.8, palette="magma"))
-    assert single == {"min": 0.05, "max": 0.4, "gamma": 0.8, "palette": lm.PALETTES["magma"]["colors"]}
-    assert "bands" not in single
+    assert single == {"min": 0.05, "max": 0.4, "palette": lm.PALETTES["magma"]["colors"]}
+    assert lm.gamma_exponent(2.0) == 0.5 and lm.gamma_exponent(0.5) == 2.0 and lm.gamma_exponent(1.0) == 1.0
+    assert 0.25 ** lm.gamma_exponent(2.0) > 0.25 > 0.25 ** lm.gamma_exponent(0.5), "gamma > 1 brightens, gamma < 1 darkens"
+    assert "1 / gamma" in lm.GAMMA_FORMULA
 
 
 # ------------------------------------------------------------------------------------------------ statistics, stretch, histogram

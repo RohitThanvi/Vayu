@@ -99,7 +99,7 @@ async def catalog():
         "functions": sorted(lm.FUNCTIONS), "limits": {
             "max_window_days": lab.MAX_WINDOW_DAYS, "gamma_min": lm.GAMMA_MIN, "gamma_max": lm.GAMMA_MAX, "histogram_bins": lm.HIST_BINS,
             "max_expression_chars": lm.MAX_EXPR_LEN, "analysis_scale_m": lab.ANALYSIS_SCALE_M, "fixed_reflectance_stretch": list(lm.FIXED_REFLECTANCE_STRETCH),
-            "max_scenes_listed": lab.MAX_SCENES_LISTED},
+            "max_scenes_listed": lab.MAX_SCENES_LISTED, "gamma_formula": lm.GAMMA_FORMULA},
     }
 
 

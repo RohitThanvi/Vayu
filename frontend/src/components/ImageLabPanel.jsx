@@ -436,7 +436,7 @@ export default function ImageLabPanel({ apiUrl, drawnAOI, onShowOverlay, onClear
           <span style={label}>Gamma {stretch.gamma.toFixed(2)}</span>
           <input data-testid="il-gamma" aria-label="Gamma" type="range" min={catalog?.limits.gamma_min ?? 0.1} max={catalog?.limits.gamma_max ?? 5} step="0.05" value={stretch.gamma}
             onChange={(e) => changeStretch({ gamma: clamp(parseFloat(e.target.value), catalog?.limits.gamma_min ?? 0.1, catalog?.limits.gamma_max ?? 5) }, 450)} style={{ width: '100%' }} />
-          <div style={{ fontSize: 10.5, color: S.text3 }}>Below 1 brightens the dark values, above 1 darkens them.</div>
+          <div data-testid="il-gamma-note" style={{ fontSize: 10.5, color: S.text3, lineHeight: 1.45 }}>Above 1 brightens the dark values, below 1 darkens them. {catalog?.limits.gamma_formula}.</div>
           <div data-testid="il-stats-line" style={{ fontSize: 10.5, color: S.text3, marginTop: 6, lineHeight: 1.45 }}>
             {stats.valid_pixel_fraction !== null ? `${Math.round(stats.valid_pixel_fraction * 100)}% of the area has valid pixels. ` : ''}
             {stats.source.mode === 'median_composite' ? `Median of ${stats.source.scene_count} scene(s). ` : 'One scene. '}{stats.sampling_note || ''}

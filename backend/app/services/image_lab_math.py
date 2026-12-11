@@ -367,11 +367,22 @@ def validate_layer(kind: Any, bands: Any, expression: Any, mins: Any, maxs: Any,
     return spec
 
 
+GAMMA_FORMULA = "display = ((value - min) / (max - min)) ^ (1 / gamma), after clipping the value to min..max"
+
+
+def gamma_exponent(gamma: float) -> float:
+    """The power applied to the 0..1 stretched value. gamma > 1 brightens the dark values, gamma < 1 darkens them (the usual image-editor convention).
+    Earth Engine's own `gamma` option is NEVER used: its direction is not documented, and it is refused together with a colour palette
+    ("Cannot provide both a gamma function and a fixed color palette"), so the one formula above serves colour composites and palette layers alike."""
+    return 1.0 / gamma
+
+
 def build_vis(spec: Dict[str, Any]) -> Dict[str, Any]:
-    """Earth Engine visualisation parameters for a validated layer spec (band selection for rgb; a single-band image for the others)."""
+    """Earth Engine visualisation parameters for a validated layer spec, WITHOUT a gamma (a gamma other than 1 is applied to the image itself by
+    image_lab._styled, which then maps 0..1). Band selection for rgb; a single-band image with a palette for the others."""
     if spec["kind"] == "rgb":
-        return {"bands": list(spec["bands"]), "min": list(spec["min"]), "max": list(spec["max"]), "gamma": spec["gamma"]}
-    return {"min": spec["min"][0], "max": spec["max"][0], "gamma": spec["gamma"], "palette": list(PALETTES[spec["palette"]]["colors"])}
+        return {"bands": list(spec["bands"]), "min": list(spec["min"]), "max": list(spec["max"])}
+    return {"min": spec["min"][0], "max": spec["max"][0], "palette": list(PALETTES[spec["palette"]]["colors"])}
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────── statistics, stretch, histogram

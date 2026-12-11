@@ -185,16 +185,30 @@ def render_layer(aoi: Dict[str, Any], start: Optional[str], end: Optional[str], 
     region = _polygon_geometry(aoi)
     base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     img, _ = display_image(base, spec)
-    vis = _vis(spec)
-    mapid = img.getMapId(vis)
-    return {"tile_url": mapid["tile_fetcher"].url_format, "vis_params": vis, "source": info, "layer": _layer_summary(spec),
+    styled, vis = _styled(img, spec)
+    mapid = styled.getMapId(vis)
+    return {"tile_url": mapid["tile_fetcher"].url_format, "vis_params": vis, "gamma": spec["gamma"], "source": info, "layer": _layer_summary(spec),
             "note": "Display only: the stretch, gamma and colours change how the numbers are drawn, not the numbers."}
 
 
-def _vis(spec: Dict[str, Any]) -> Dict[str, Any]:
-    """Visualisation parameters for display_image()'s channels (an rgb layer's channels are ch0..ch2 whatever bands feed them)."""
+def _styled(img: Any, spec: Dict[str, Any]) -> Tuple[Any, Dict[str, Any]]:
+    """(image, visualisation parameters) to hand to Earth Engine. Gamma is applied HERE, to the stretched 0..1 value of each channel, and Earth Engine's own
+    gamma option is never sent (it is refused with a palette, and its direction is undocumented). With gamma 1 the image is untouched and Earth Engine
+    does the stretch; otherwise each channel becomes clip((v - min) / (max - min), 0, 1) ^ (1 / gamma) and Earth Engine maps 0..1. Masked pixels stay masked."""
+    rgb = spec["kind"] == "rgb"
     vis = lm.build_vis(spec)
-    return {**vis, "bands": ["ch0", "ch1", "ch2"]} if spec["kind"] == "rgb" else vis
+    if rgb:
+        vis["bands"] = ["ch0", "ch1", "ch2"]
+    if spec["gamma"] == 1.0:
+        return img, vis
+    exponent = lm.gamma_exponent(spec["gamma"])
+    chans = []
+    for i in range(3 if rgb else 1):
+        name = f"ch{i}"
+        lo, hi = spec["min"][i], spec["max"][i]
+        chans.append(img.select(name).subtract(lo).divide(hi - lo).clamp(0, 1).pow(exponent).rename(name))
+    vis["min"], vis["max"] = 0, 1
+    return ee.Image.cat(chans), vis
 
 
 def _layer_summary(spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -304,10 +318,10 @@ def export_links(aoi: Dict[str, Any], start: Optional[str], end: Optional[str], 
     base, info = source_image(region, start, end, scene_id, cloud_mask, _count_key(aoi, start, end))
     img, labels = display_image(base, spec)
     tif = rs._download_url(img, region, scale)
-    vis = _vis(spec)
+    styled, vis = _styled(img, spec)
     png = None
     try:
-        png = img.visualize(**vis).getThumbURL({"region": region, "dimensions": THUMB_PIXELS, "format": "png"})
+        png = styled.visualize(**vis).getThumbURL({"region": region, "dimensions": THUMB_PIXELS, "format": "png"})
     except Exception as e:                                   # too large / not renderable: say so, do not fail the request
         logger.warning(f"image lab png export failed: {type(e).__name__}: {e}")
     return {

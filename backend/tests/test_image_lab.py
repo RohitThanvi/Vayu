@@ -111,12 +111,13 @@ def test_render_rgb_puts_the_chosen_bands_in_the_chosen_channels_of_a_cloud_mask
     scenes = three_scenes(fake)
     r = lab.render_layer(AOI, START, END, None, True, rgb(("B8", "B4", "B3"), 0.0, 0.5, 1.3))
     _, img, vis = last_call("getMapId")
-    assert vis == {"bands": ["ch0", "ch1", "ch2"], "min": [0.0] * 3, "max": [0.5] * 3, "gamma": 1.3}
+    assert vis == {"bands": ["ch0", "ch1", "ch2"], "min": 0, "max": 1}, "gamma 1.3 is applied to the image; Earth Engine only maps 0..1"
     for ch, band in zip(("ch0", "ch1", "ch2"), ("B8", "B4", "B3")):
         want = expected_composite(scenes, band)
         assert (img.mask_[ch] == ~np.isnan(want)).all()
-        assert np.allclose(img.data[ch][img.mask_[ch]], want[~np.isnan(want)])
-    assert r["tile_url"].startswith("https://tiles.example/") and r["vis_params"] == vis
+        stretched = np.clip(want / 0.5, 0, 1) ** (1 / 1.3)
+        assert np.allclose(img.data[ch][img.mask_[ch]], stretched[~np.isnan(want)])
+    assert r["tile_url"].startswith("https://tiles.example/") and r["vis_params"] == vis and r["gamma"] == 1.3
     assert r["source"]["mode"] == "median_composite" and r["source"]["scene_count"] == 3 and r["source"]["cloud_mask"] is True
     assert r["layer"] == {"kind": "rgb", "bands": ["B8", "B4", "B3"]}
 
@@ -178,13 +179,83 @@ def test_no_imagery_is_an_error_not_an_empty_picture(fake):
 def test_render_single_and_expression_layers(fake):
     scenes = three_scenes(fake)
     r = lab.render_layer(AOI, START, END, None, True, single("B8", "magma", 0.1, 0.4))
-    assert last_call("getMapId")[2] == {"min": 0.1, "max": 0.4, "gamma": 1.0, "palette": lm.PALETTES["magma"]["colors"]}
+    assert last_call("getMapId")[2] == {"min": 0.1, "max": 0.4, "palette": lm.PALETTES["magma"]["colors"]}, "gamma 1: the image is untouched, no gamma is sent"
     r = lab.render_layer(AOI, START, END, None, True, expr())
     img = last_call("getMapId")[1]
     b8, b4 = expected_composite(scenes, "B8"), expected_composite(scenes, "B4")
     want = (b8 - b4) / (b8 + b4)
     assert np.allclose(img.data["ch0"][img.mask_["ch0"]], want[~np.isnan(want)])
     assert r["layer"]["expression"] == "((B8-B4)/(B8+B4))" and r["layer"]["bands"] == ["B4", "B8"]
+
+
+# ------------------------------------------------------------------------------------------------ gamma: applied by us, never sent to Earth Engine
+def one_scene_with(fake, values):
+    fake.collection_images = [make_scene(77, bands={"B8": values})]
+
+
+def test_a_palette_layer_with_gamma_renders_instead_of_failing_the_way_it_did_live(fake):
+    """Seen live: 'Image.visualize: Cannot provide both a gamma function and a fixed color palette.' The fake now refuses that combination too."""
+    one_scene_with(fake, [0, 500, 1000, 2000, 3000, 4000, 5000, 6000, 800, 1200, 1500, 2500, 3500, 4500, 100, 5500])
+    for g in (0.1, 0.5, 1.0, 1.3, 2.0, 5.0):
+        spec_ = lm.validate_layer("single", ["B8"], None, [0.1], [0.5], g, "rdylgn")
+        lab.render_layer(AOI, START, END, None, False, spec_)
+        vis = last_call("getMapId")[2]
+        assert "gamma" not in vis and set(vis) == {"min", "max", "palette"}, f"gamma {g}: {vis}"
+    for g in (0.5, 1.7):
+        lab.render_layer(AOI, START, END, None, False, lm.validate_layer("expression", None, "B8*2", [0.0], [1.0], g, "viridis"))
+        assert "gamma" not in last_call("getMapId")[2]
+        lab.render_layer(AOI, START, END, None, False, lm.validate_layer("rgb", ["B8", "B4", "B3"], None, [0] * 3, [0.5] * 3, g, None))
+        assert "gamma" not in last_call("getMapId")[2]
+
+
+def test_gamma_brightens_above_one_darkens_below_one_clips_to_the_range_and_keeps_masks(fake):
+    vals = [0, 1000, 1500, 2500, 5000, 9000, 1750, 1750, 1750, 1750, 1750, 1750, 1750, 1750, 1750, 1750]       # reflectance 0, .1, .15, .25, .5, .9, .175
+    scene = make_scene(78, cloudy=[15], bands={"B8": vals})
+    fake.collection_images = [scene]
+    norm = np.clip((np.array(vals, float).reshape(SHAPE) / 10000 - 0.1) / 0.4, 0, 1)                            # stretched 0..1 with min 0.1, max 0.5
+    for g in (0.5, 1.0, 2.0, 3.0):
+        lab.render_layer(AOI, START, END, None, True, lm.validate_layer("single", ["B8"], None, [0.1], [0.5], g, "gray"))
+        img = last_call("getMapId")[1]
+        got, mask = img.data["ch0"], img.mask_["ch0"]
+        assert mask.sum() == 15 and not mask.flat[15], "the cloudy pixel stays masked"
+        if g == 1.0:
+            assert np.allclose(got[mask], (np.array(vals, float).reshape(SHAPE) / 10000)[mask]), "gamma 1: raw values, Earth Engine stretches"
+        else:
+            assert np.allclose(got[mask], (norm ** (1 / g))[mask]), f"gamma {g}"
+            assert got[mask].min() >= 0 and got[mask].max() <= 1
+    lab.render_layer(AOI, START, END, None, True, lm.validate_layer("single", ["B8"], None, [0.1], [0.5], 2.0, "gray"))
+    got = last_call("getMapId")[1].data["ch0"]
+    assert got.flat[0] == 0 and got.flat[5] == 1, "below min -> 0, above max -> 1"
+    assert got.flat[2] == pytest.approx(np.sqrt(0.125)) and got.flat[3] > 0.125, "gamma 2 brightens: 0.125 -> 0.354"
+    lab.render_layer(AOI, START, END, None, True, lm.validate_layer("single", ["B8"], None, [0.1], [0.5], 0.5, "gray"))
+    assert last_call("getMapId")[1].data["ch0"].flat[2] == pytest.approx(0.125 ** 2) and 0.125 ** 2 < 0.125, "gamma 0.5 darkens: 0.125 -> 0.0156"
+
+
+def test_gamma_is_applied_to_each_colour_channel_with_its_own_range(fake):
+    fake.collection_images = [make_scene(79)]
+    spec_ = lm.validate_layer("rgb", ["B4", "B3", "B2"], None, [0.0, 0.05, 0.1], [0.3, 0.4, 0.5], 2.0, None)
+    lab.render_layer(AOI, START, END, None, False, spec_)
+    img = last_call("getMapId")[1]
+    for ch, band, lo, hi in (("ch0", "B4", 0.0, 0.3), ("ch1", "B3", 0.05, 0.4), ("ch2", "B2", 0.1, 0.5)):
+        raw = fake.collection_images[0].data[band] / 10000
+        assert np.allclose(img.data[ch], np.clip((raw - lo) / (hi - lo), 0, 1) ** 0.5), ch
+
+
+def test_gamma_one_leaves_the_image_alone(fake):
+    one_scene_with(fake, list(range(1000, 17000, 1000)))
+    lab.render_layer(AOI, START, END, None, False, rgb(("B8", "B8", "B8"), 0.0, 0.5, 1.0))
+    _, img, vis = last_call("getMapId")
+    assert vis == {"bands": ["ch0", "ch1", "ch2"], "min": [0.0] * 3, "max": [0.5] * 3}
+    assert np.allclose(img.data["ch0"], fake.collection_images[0].data["B8"] / 10000)
+
+
+def test_the_export_png_uses_the_same_gamma_and_never_sends_one(fake):
+    fake.collection_images = [make_scene(80)]
+    lab.export_links(AOI, START, END, None, True, lm.validate_layer("single", ["B8"], None, [0.0], [0.5], 1.5, "viridis"), 20)
+    _, image, vis, _ = last_call("getThumbURL")
+    assert vis == {"min": 0, "max": 1, "palette": lm.PALETTES["viridis"]["colors"]}
+    raw = fake.collection_images[0].data["B8"] / 10000
+    assert np.allclose(image.data["ch0"], np.clip(raw / 0.5, 0, 1) ** (1 / 1.5)), "the PNG is drawn from the gamma-adjusted image, like the map"
 
 
 # ------------------------------------------------------------------------------------------------ statistics and histogram
@@ -363,7 +434,7 @@ def test_export_gives_raw_values_as_geotiff_and_the_displayed_picture_as_png(fak
     assert params["scale"] == 30 and params["format"] == "GEO_TIFF"
     assert np.allclose(img.data["ch0"], refl(scene, "B8"))              # unstretched reflectance, not the 0-0.5 display range
     _, _, vis, tparams = last_call("getThumbURL")
-    assert vis["min"] == [0.0] * 3 and vis["max"] == [0.5] * 3 and vis["gamma"] == 1.3 and vis["bands"] == ["ch0", "ch1", "ch2"]
+    assert vis == {"bands": ["ch0", "ch1", "ch2"], "min": 0, "max": 1}
     assert tparams["format"] == "png" and any("not georeferenced" in n for n in out["notes"])
 
 

@@ -126,6 +126,7 @@ class FakeImage:
             return FakeImage({k: v / o for k, v in self.data.items()}, dict(self.mask_))
         return self._bin(o, np.divide)                                  # x/0 -> inf, 0/0 -> nan, UNMASKED: only an explicit updateMask hides them
 
+    def clamp(self, lo, hi): return self._un(lambda a: np.clip(a, lo, hi))
     def neq(self, v): return self._bin(v, lambda a, b: (a != b).astype(float))
     def gt(self, v): return self._bin(v, lambda a, b: (a > b).astype(float))
     def gte(self, v): return self._bin(v, lambda a, b: (a >= b).astype(float))
@@ -148,10 +149,12 @@ class FakeImage:
 
     # -- output
     def getMapId(self, vis):
+        _check_vis(vis)
         FakeImage.calls.append(("getMapId", self, vis))
         return {"tile_fetcher": SimpleNamespace(url_format=f"https://tiles.example/{len(FakeImage.calls)}/{{z}}/{{x}}/{{y}}")}
 
     def visualize(self, **vis):
+        _check_vis(vis)
         return FakeVisualized(self, vis)
 
     def getDownloadURL(self, params):
@@ -192,6 +195,14 @@ class FakeImage:
                         counts, edges = np.histogram(vals, bins=n, range=(lo, hi))
                         out[key] = [[float(edges[i]), float(counts[i])] for i in range(n)]
         return FakeInfo(out)
+
+
+def _check_vis(vis):
+    """Earth Engine refuses these (seen live: "Image.visualize: Cannot provide both a gamma function and a fixed color palette."). Our code must never send gamma at all."""
+    if "palette" in vis and "gamma" in vis:
+        raise RuntimeError("EEException: Image.visualize: Cannot provide both a gamma function and a fixed color palette.")
+    if "gamma" in vis:
+        raise AssertionError("Image Lab must apply gamma itself and never send Earth Engine a gamma (its direction is undocumented)")
 
 
 class FakeVisualized:

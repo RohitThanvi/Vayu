@@ -287,6 +287,7 @@ export function register() {
       await blurWith(L.T('il-min-2'), 5); await flush(250); ok(renders().at(-1).body.layer.min[2] < 0.3 && renders().at(-1).body.layer.min[2] > 0.29, 'min is kept below max');
       const n = renders().length; await blurWith(L.T('il-min-0'), 'abc'); await flush(250); eq(renders().length, n, 'not a number: nothing is sent'); eq(L.T('il-min-0').value, '0.1', 'and the box shows the real value again');
       await typeInto(L.T('il-gamma'), '1.6'); await flush(700); eq(renders().at(-1).body.layer.gamma, 1.6); has(text(L.m.container), 'Gamma 1.60');
+      has(text(L.T('il-gamma-note')), 'Above 1 brightens the dark values, below 1 darkens them'); has(text(L.T('il-gamma-note')), FX.catalog.limits.gamma_formula); has(FX.catalog.limits.gamma_formula, '1 / gamma');
       eq(statsCalls(), 1, 'a stretch change never re-reads the statistics');
       await typeInto(L.T('il-gamma'), '1.7'); await typeInto(L.T('il-gamma'), '1.8'); const before = renders().length; await flush(700); eq(renders().length - before, 1, 'a burst of slider moves is one request'); eq(renders().at(-1).body.layer.gamma, 1.8);
     } finally { await L.done(); }
