@@ -1,0 +1,851 @@
+{
+ "events_quick": [
+  {
+   "order": [
+    0
+   ],
+   "run_id": "0b2c64f3abc345e9",
+   "total": 1,
+   "type": "start"
+  },
+  {
+   "ee_queue_depth": 0,
+   "index": 0,
+   "place": "Chennai",
+   "position": 1,
+   "tool": "fire_detection",
+   "type": "step_start"
+  },
+  {
+   "result": {
+    "area": {
+     "alternatives": [],
+     "ambiguous": false,
+     "area_km2": 480.0,
+     "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+     "category": "boundary",
+     "display_name": "Chennai, India",
+     "large": false,
+     "name": "Chennai",
+     "notes": [],
+     "osm_ref": "relation/1",
+     "place_type": "administrative",
+     "query": "Chennai",
+     "simplification_area_change_pct": 0.0,
+     "simplify_tolerance_deg": 0.0,
+     "source": "osm_boundary",
+     "vertices_after": 5,
+     "vertices_before": 5
+    },
+    "cannot_claim": [
+     "the cause of a fire",
+     "small fires",
+     "fire intensity"
+    ],
+    "caveats": [
+     "MODIS burned-area product with a coarse (500 m) grid: small fires and fires under cloud or smoke can be missed.",
+     "Says nothing about the cause of a fire."
+    ],
+    "end": "2026-12-10",
+    "from_cache": false,
+    "headline": "MODIS recorded 1.25 km2 of burned area.",
+    "index": 0,
+    "label": "Burned area (fire)",
+    "layer": {
+     "available": true,
+     "meaning": "pixels MODIS recorded as burned",
+     "title": "Burned area"
+    },
+    "measures": "Burned area and fire detections from MODIS in the period.",
+    "note": null,
+    "numbers": [
+     {
+      "label": "Burned area",
+      "unit": "km2",
+      "value": 1.25
+     },
+     {
+      "label": "Fire detections",
+      "unit": "",
+      "value": 4.0
+     }
+    ],
+    "place": "Chennai",
+    "seconds": 0.0,
+    "start": "2025-12-10",
+    "status": "ok",
+    "tool": "fire_detection"
+   },
+   "type": "step_result"
+  },
+  {
+   "results": [
+    {
+     "area": {
+      "alternatives": [],
+      "ambiguous": false,
+      "area_km2": 480.0,
+      "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+      "category": "boundary",
+      "display_name": "Chennai, India",
+      "large": false,
+      "name": "Chennai",
+      "notes": [],
+      "osm_ref": "relation/1",
+      "place_type": "administrative",
+      "query": "Chennai",
+      "simplification_area_change_pct": 0.0,
+      "simplify_tolerance_deg": 0.0,
+      "source": "osm_boundary",
+      "vertices_after": 5,
+      "vertices_before": 5
+     },
+     "cannot_claim": [
+      "the cause of a fire",
+      "small fires",
+      "fire intensity"
+     ],
+     "caveats": [
+      "MODIS burned-area product with a coarse (500 m) grid: small fires and fires under cloud or smoke can be missed.",
+      "Says nothing about the cause of a fire."
+     ],
+     "end": "2026-12-10",
+     "from_cache": false,
+     "headline": "MODIS recorded 1.25 km2 of burned area.",
+     "index": 0,
+     "label": "Burned area (fire)",
+     "layer": {
+      "available": true,
+      "meaning": "pixels MODIS recorded as burned",
+      "title": "Burned area"
+     },
+     "measures": "Burned area and fire detections from MODIS in the period.",
+     "note": null,
+     "numbers": [
+      {
+       "label": "Burned area",
+       "unit": "km2",
+       "value": 1.25
+      },
+      {
+       "label": "Fire detections",
+       "unit": "",
+       "value": 4.0
+      }
+     ],
+     "place": "Chennai",
+     "seconds": 0.0,
+     "start": "2025-12-10",
+     "status": "ok",
+     "tool": "fire_detection"
+    }
+   ],
+   "summary": {
+    "cancelled": false,
+    "counts": {
+     "ok": 1
+    },
+    "footer": "These are satellite-derived estimates from the products named above. They have not been checked against field data, and they describe what the imagery shows, not why.",
+    "text": "1 analysis: 1 returned a result.\nBurned area (fire) - Chennai: MODIS recorded 1.25 km2 of burned area."
+   },
+   "type": "done"
+  }
+ ],
+ "events_two": [
+  {
+   "order": [
+    0,
+    1
+   ],
+   "run_id": "5bf415c4b7094848",
+   "total": 2,
+   "type": "start"
+  },
+  {
+   "ee_queue_depth": 0,
+   "index": 0,
+   "place": "Chennai",
+   "position": 1,
+   "tool": "deforestation",
+   "type": "step_start"
+  },
+  {
+   "result": {
+    "area": {
+     "alternatives": [],
+     "ambiguous": false,
+     "area_km2": 480.0,
+     "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+     "category": "boundary",
+     "display_name": "Chennai, India",
+     "large": false,
+     "name": "Chennai",
+     "notes": [],
+     "osm_ref": "relation/1",
+     "place_type": "administrative",
+     "query": "Chennai",
+     "simplification_area_change_pct": 0.0,
+     "simplify_tolerance_deg": 0.0,
+     "source": "osm_boundary",
+     "vertices_after": 5,
+     "vertices_before": 5
+    },
+    "cannot_claim": [
+     "why trees were lost",
+     "permanent deforestation vs regrowth",
+     "tree gain"
+    ],
+    "caveats": [],
+    "end": "2026-12-10",
+    "from_cache": false,
+    "headline": "No tree cover above 30 % was present here in 2000, so there is no forest to lose in this area.",
+    "index": 0,
+    "label": "Forest (tree cover) loss",
+    "layer": {
+     "available": false
+    },
+    "measures": "Tree-cover loss pixels (Hansen Global Forest Watch, 30 m) inside the area, as km2 and as a share of the year-2000 tree cover.",
+    "note": null,
+    "numbers": [
+     {
+      "label": "Tree cover (2000)",
+      "unit": "km2",
+      "value": 0.0
+     }
+    ],
+    "place": "Chennai",
+    "seconds": 0.0,
+    "start": "2021-12-11",
+    "status": "not_applicable",
+    "tool": "deforestation"
+   },
+   "type": "step_result"
+  },
+  {
+   "ee_queue_depth": 0,
+   "index": 1,
+   "place": "Madurai",
+   "position": 2,
+   "tool": "builtup_change",
+   "type": "step_start"
+  },
+  {
+   "result": {
+    "area": {
+     "alternatives": [],
+     "ambiguous": false,
+     "area_km2": 480.0,
+     "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+     "category": "boundary",
+     "display_name": "Madurai, India",
+     "large": false,
+     "name": "Madurai",
+     "notes": [],
+     "osm_ref": "relation/2",
+     "place_type": "administrative",
+     "query": "Madurai",
+     "simplification_area_change_pct": 0.0,
+     "simplify_tolerance_deg": 0.0,
+     "source": "osm_boundary",
+     "vertices_after": 5,
+     "vertices_before": 5
+    },
+    "cannot_claim": [
+     "what was built",
+     "legal or illegal construction",
+     "population change"
+    ],
+    "caveats": [
+     "Based on the Dynamic World land-cover model (a classification, so some mislabelling of bare ground, roofs and dry vegetation is expected); compares the first and last year of the window.",
+     "Areas are measured on a 100 m sampling grid (Earth Engine may use a coarser grid for large areas), so very small features are not resolved."
+    ],
+    "end": "2026-12-10",
+    "from_cache": false,
+    "headline": "Built-up area: 3.00 km2 gained and 0.50 km2 lost (net +2.50 km2).",
+    "index": 1,
+    "label": "Built-up area change",
+    "layer": {
+     "available": true,
+     "meaning": "pixels that became built-up",
+     "title": "New built-up area"
+    },
+    "measures": "Built-up land (Dynamic World classification) gained and lost between the first and last year of the window.",
+    "note": null,
+    "numbers": [
+     {
+      "label": "Built-up gained",
+      "unit": "km2",
+      "value": 3.0
+     },
+     {
+      "label": "Built-up lost",
+      "unit": "km2",
+      "value": 0.5
+     },
+     {
+      "label": "Net change",
+      "unit": "km2",
+      "value": 2.5
+     },
+     {
+      "label": "Built-up at the start",
+      "unit": "km2",
+      "value": 40.0
+     },
+     {
+      "label": "Built-up at the end",
+      "unit": "km2",
+      "value": 42.5
+     },
+     {
+      "label": "Built-up share of the area, start",
+      "unit": "%",
+      "value": 33.0
+     },
+     {
+      "label": "Built-up share of the area, end",
+      "unit": "%",
+      "value": 35.0
+     }
+    ],
+    "place": "Madurai",
+    "seconds": 0.0,
+    "start": "2021-12-11",
+    "status": "ok",
+    "tool": "builtup_change"
+   },
+   "type": "step_result"
+  },
+  {
+   "results": [
+    {
+     "area": {
+      "alternatives": [],
+      "ambiguous": false,
+      "area_km2": 480.0,
+      "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+      "category": "boundary",
+      "display_name": "Chennai, India",
+      "large": false,
+      "name": "Chennai",
+      "notes": [],
+      "osm_ref": "relation/1",
+      "place_type": "administrative",
+      "query": "Chennai",
+      "simplification_area_change_pct": 0.0,
+      "simplify_tolerance_deg": 0.0,
+      "source": "osm_boundary",
+      "vertices_after": 5,
+      "vertices_before": 5
+     },
+     "cannot_claim": [
+      "why trees were lost",
+      "permanent deforestation vs regrowth",
+      "tree gain"
+     ],
+     "caveats": [],
+     "end": "2026-12-10",
+     "from_cache": false,
+     "headline": "No tree cover above 30 % was present here in 2000, so there is no forest to lose in this area.",
+     "index": 0,
+     "label": "Forest (tree cover) loss",
+     "layer": {
+      "available": false
+     },
+     "measures": "Tree-cover loss pixels (Hansen Global Forest Watch, 30 m) inside the area, as km2 and as a share of the year-2000 tree cover.",
+     "note": null,
+     "numbers": [
+      {
+       "label": "Tree cover (2000)",
+       "unit": "km2",
+       "value": 0.0
+      }
+     ],
+     "place": "Chennai",
+     "seconds": 0.0,
+     "start": "2021-12-11",
+     "status": "not_applicable",
+     "tool": "deforestation"
+    },
+    {
+     "area": {
+      "alternatives": [],
+      "ambiguous": false,
+      "area_km2": 480.0,
+      "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+      "category": "boundary",
+      "display_name": "Madurai, India",
+      "large": false,
+      "name": "Madurai",
+      "notes": [],
+      "osm_ref": "relation/2",
+      "place_type": "administrative",
+      "query": "Madurai",
+      "simplification_area_change_pct": 0.0,
+      "simplify_tolerance_deg": 0.0,
+      "source": "osm_boundary",
+      "vertices_after": 5,
+      "vertices_before": 5
+     },
+     "cannot_claim": [
+      "what was built",
+      "legal or illegal construction",
+      "population change"
+     ],
+     "caveats": [
+      "Based on the Dynamic World land-cover model (a classification, so some mislabelling of bare ground, roofs and dry vegetation is expected); compares the first and last year of the window.",
+      "Areas are measured on a 100 m sampling grid (Earth Engine may use a coarser grid for large areas), so very small features are not resolved."
+     ],
+     "end": "2026-12-10",
+     "from_cache": false,
+     "headline": "Built-up area: 3.00 km2 gained and 0.50 km2 lost (net +2.50 km2).",
+     "index": 1,
+     "label": "Built-up area change",
+     "layer": {
+      "available": true,
+      "meaning": "pixels that became built-up",
+      "title": "New built-up area"
+     },
+     "measures": "Built-up land (Dynamic World classification) gained and lost between the first and last year of the window.",
+     "note": null,
+     "numbers": [
+      {
+       "label": "Built-up gained",
+       "unit": "km2",
+       "value": 3.0
+      },
+      {
+       "label": "Built-up lost",
+       "unit": "km2",
+       "value": 0.5
+      },
+      {
+       "label": "Net change",
+       "unit": "km2",
+       "value": 2.5
+      },
+      {
+       "label": "Built-up at the start",
+       "unit": "km2",
+       "value": 40.0
+      },
+      {
+       "label": "Built-up at the end",
+       "unit": "km2",
+       "value": 42.5
+      },
+      {
+       "label": "Built-up share of the area, start",
+       "unit": "%",
+       "value": 33.0
+      },
+      {
+       "label": "Built-up share of the area, end",
+       "unit": "%",
+       "value": 35.0
+      }
+     ],
+     "place": "Madurai",
+     "seconds": 0.0,
+     "start": "2021-12-11",
+     "status": "ok",
+     "tool": "builtup_change"
+    }
+   ],
+   "summary": {
+    "cancelled": false,
+    "counts": {
+     "not_applicable": 1,
+     "ok": 1
+    },
+    "footer": "These are satellite-derived estimates from the products named above. They have not been checked against field data, and they describe what the imagery shows, not why.",
+    "text": "2 analyses: 1 returned a result; 1 did not apply to the area.\nForest (tree cover) loss - Chennai: No tree cover above 30 % was present here in 2000, so there is no forest to lose in this area.\nBuilt-up area change - Madurai: Built-up area: 3.00 km2 gained and 0.50 km2 lost (net +2.50 km2)."
+   },
+   "type": "done"
+  }
+ ],
+ "layer": {
+  "color": "#FF4136",
+  "end": "2026-12-10",
+  "geometry": {
+   "coordinates": [
+    [
+     [
+      78.0,
+      9.8
+     ],
+     [
+      78.2,
+      9.8
+     ],
+     [
+      78.2,
+      10.0
+     ],
+     [
+      78.0,
+      10.0
+     ],
+     [
+      78.0,
+      9.8
+     ]
+    ]
+   ],
+   "type": "Polygon"
+  },
+  "legend": {
+   "items": [
+    {
+     "color": "#FF4136",
+     "label": "pixels that became built-up"
+    }
+   ],
+   "title": "New built-up area"
+  },
+  "meaning": "pixels that became built-up",
+  "start": "2021-12-11",
+  "tile_url": "https://earthengine.example/tiles/{z}/{x}/{y}",
+  "title": "New built-up area"
+ },
+ "preview_ambiguous": {
+  "area_errors": {},
+  "areas": {
+   "Aurangabad": {
+    "alternatives": [
+     {
+      "display_name": "Aurangabad, Bihar, India",
+      "osm_ref": "relation/9",
+      "qualifier": "bihar"
+     }
+    ],
+    "ambiguous": true,
+    "area_km2": 480.0,
+    "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+    "category": "boundary",
+    "display_name": "Aurangabad, India",
+    "geometry": {
+     "coordinates": [
+      [
+       [
+        75.2,
+        19.8
+       ],
+       [
+        75.4,
+        19.8
+       ],
+       [
+        75.4,
+        20.0
+       ],
+       [
+        75.2,
+        20.0
+       ],
+       [
+        75.2,
+        19.8
+       ]
+      ]
+     ],
+     "type": "Polygon"
+    },
+    "large": false,
+    "name": "Aurangabad",
+    "notes": [],
+    "osm_ref": "relation/1",
+    "place_type": "administrative",
+    "query": "Aurangabad",
+    "simplification_area_change_pct": 0.0,
+    "simplify_tolerance_deg": 0.0,
+    "source": "osm_boundary",
+    "vertices_after": 5,
+    "vertices_before": 5
+   }
+  },
+  "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+  "confirmation_reasons": [
+   "\u201cAurangabad\u201d matches more than one place; I chose Aurangabad, India."
+  ],
+  "estimate": {
+   "needs_confirmation": false,
+   "note": "Estimated, not measured: nothing has been timed against live Earth Engine yet.",
+   "seconds_estimate": 20
+  },
+  "message": null,
+  "needs_confirmation": true,
+  "ok": true,
+  "plan": {
+   "confidence": "high",
+   "examples": [],
+   "message": null,
+   "ok": true,
+   "source": "router",
+   "steps": [
+    {
+     "dates_from": "default",
+     "end": "2026-12-10",
+     "label": "Burned area (fire)",
+     "notes": [
+      "No period was given, so the last year are used."
+     ],
+     "place": "Aurangabad",
+     "start": "2025-12-10",
+     "tool": "fire_detection"
+    }
+   ],
+   "warnings": []
+  },
+  "plan_id": "plan-preview_ambiguous"
+ },
+ "preview_quick": {
+  "area_errors": {},
+  "areas": {
+   "Chennai": {
+    "alternatives": [],
+    "ambiguous": false,
+    "area_km2": 480.0,
+    "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+    "category": "boundary",
+    "display_name": "Chennai, India",
+    "geometry": {
+     "coordinates": [
+      [
+       [
+        80.1,
+        12.9
+       ],
+       [
+        80.3,
+        12.9
+       ],
+       [
+        80.3,
+        13.1
+       ],
+       [
+        80.1,
+        13.1
+       ],
+       [
+        80.1,
+        12.9
+       ]
+      ]
+     ],
+     "type": "Polygon"
+    },
+    "large": false,
+    "name": "Chennai",
+    "notes": [],
+    "osm_ref": "relation/1",
+    "place_type": "administrative",
+    "query": "Chennai",
+    "simplification_area_change_pct": 0.0,
+    "simplify_tolerance_deg": 0.0,
+    "source": "osm_boundary",
+    "vertices_after": 5,
+    "vertices_before": 5
+   }
+  },
+  "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+  "confirmation_reasons": [],
+  "estimate": {
+   "needs_confirmation": false,
+   "note": "Estimated, not measured: nothing has been timed against live Earth Engine yet.",
+   "seconds_estimate": 20
+  },
+  "message": null,
+  "needs_confirmation": false,
+  "ok": true,
+  "plan": {
+   "confidence": "high",
+   "examples": [],
+   "message": null,
+   "ok": true,
+   "source": "router",
+   "steps": [
+    {
+     "dates_from": "default",
+     "end": "2026-12-10",
+     "label": "Burned area (fire)",
+     "notes": [
+      "No period was given, so the last year are used."
+     ],
+     "place": "Chennai",
+     "start": "2025-12-10",
+     "tool": "fire_detection"
+    }
+   ],
+   "warnings": []
+  },
+  "plan_id": "plan-preview_quick"
+ },
+ "preview_two": {
+  "area_errors": {},
+  "areas": {
+   "Chennai": {
+    "alternatives": [],
+    "ambiguous": false,
+    "area_km2": 480.0,
+    "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+    "category": "boundary",
+    "display_name": "Chennai, India",
+    "geometry": {
+     "coordinates": [
+      [
+       [
+        80.1,
+        12.9
+       ],
+       [
+        80.3,
+        12.9
+       ],
+       [
+        80.3,
+        13.1
+       ],
+       [
+        80.1,
+        13.1
+       ],
+       [
+        80.1,
+        12.9
+       ]
+      ]
+     ],
+     "type": "Polygon"
+    },
+    "large": false,
+    "name": "Chennai",
+    "notes": [],
+    "osm_ref": "relation/1",
+    "place_type": "administrative",
+    "query": "Chennai",
+    "simplification_area_change_pct": 0.0,
+    "simplify_tolerance_deg": 0.0,
+    "source": "osm_boundary",
+    "vertices_after": 5,
+    "vertices_before": 5
+   },
+   "Madurai": {
+    "alternatives": [],
+    "ambiguous": false,
+    "area_km2": 480.0,
+    "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+    "category": "boundary",
+    "display_name": "Madurai, India",
+    "geometry": {
+     "coordinates": [
+      [
+       [
+        78.0,
+        9.8
+       ],
+       [
+        78.2,
+        9.8
+       ],
+       [
+        78.2,
+        10.0
+       ],
+       [
+        78.0,
+        10.0
+       ],
+       [
+        78.0,
+        9.8
+       ]
+      ]
+     ],
+     "type": "Polygon"
+    },
+    "large": false,
+    "name": "Madurai",
+    "notes": [],
+    "osm_ref": "relation/2",
+    "place_type": "administrative",
+    "query": "Madurai",
+    "simplification_area_change_pct": 0.0,
+    "simplify_tolerance_deg": 0.0,
+    "source": "osm_boundary",
+    "vertices_after": 5,
+    "vertices_before": 5
+   }
+  },
+  "attribution": "Boundary data (c) OpenStreetMap contributors (ODbL)",
+  "confirmation_reasons": [
+   "This may take about 55 seconds (an estimate)."
+  ],
+  "estimate": {
+   "needs_confirmation": true,
+   "note": "Estimated, not measured: nothing has been timed against live Earth Engine yet.",
+   "seconds_estimate": 55
+  },
+  "message": null,
+  "needs_confirmation": true,
+  "ok": true,
+  "plan": {
+   "confidence": "high",
+   "examples": [],
+   "message": null,
+   "ok": true,
+   "source": "router",
+   "steps": [
+    {
+     "dates_from": "default",
+     "end": "2026-12-10",
+     "label": "Forest (tree cover) loss",
+     "notes": [
+      "No period was given, so the last 5 years are used."
+     ],
+     "place": "Chennai",
+     "start": "2021-12-11",
+     "tool": "deforestation"
+    },
+    {
+     "dates_from": "default",
+     "end": "2026-12-10",
+     "label": "Built-up area change",
+     "notes": [
+      "No period was given, so the last 5 years are used."
+     ],
+     "place": "Madurai",
+     "start": "2021-12-11",
+     "tool": "builtup_change"
+    }
+   ],
+   "warnings": []
+  },
+  "plan_id": "plan-preview_two"
+ },
+ "unplannable": {
+  "examples": [
+   "deforestation in Chennai since 2018",
+   "built-up change in Madurai from 2019 to 2024",
+   "land surface temperature in Jaipur over the last 5 years",
+   "flood extent in Kochi in August 2024"
+  ],
+  "message": "Drought and soil moisture are not in the chat yet (the drought index is being rebuilt, and soil-moisture data are too coarse for a city). The Crops tab has the drought tools.",
+  "ok": false,
+  "plan": {
+   "confidence": "high",
+   "examples": [
+    "deforestation in Chennai since 2018",
+    "built-up change in Madurai from 2019 to 2024",
+    "land surface temperature in Jaipur over the last 5 years",
+    "flood extent in Kochi in August 2024"
+   ],
+   "message": "Drought and soil moisture are not in the chat yet (the drought index is being rebuilt, and soil-moisture data are too coarse for a city). The Crops tab has the drought tools.",
+   "ok": false,
+   "source": "router",
+   "steps": [],
+   "warnings": []
+  }
+ }
+}

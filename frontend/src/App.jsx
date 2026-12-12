@@ -35,6 +35,7 @@ import AlertToasts from './components/business/AlertToasts';
 import { useIsMobile } from './hooks/useIsMobile';
 import { usePersistentSize } from './hooks/usePersistentSize';
 import ImageLabPanel from './components/ImageLabPanel';
+import AgentChat, { AgentLauncher } from './components/AgentChat';
 import ResizeHandle from './components/ResizeHandle';
 import { filterString } from './lib/imageLab';
 import { useSatelliteTracker } from './hooks/useSatelliteTracker';
@@ -1168,7 +1169,7 @@ function PlaceSearchBar({ mapRef, drawGroupRef, aoiBoundsRef, onAreaDrawn, isMob
 
   return (
     <div style={{
-      position: 'absolute', top: isMobile ? 10 : 14, left: '50%', transform: 'translateX(-50%)',
+      position: 'absolute', top: isMobile ? 54 : 58, left: '50%', transform: 'translateX(-50%)',
       zIndex: 1000, width: isMobile ? '88%' : 380, maxWidth: '92vw',
     }}>
       <div style={{ position: 'relative' }}>
@@ -1980,6 +1981,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   // If the current tab isn't visible for this tier (e.g. switched from
   // Full to Agri while on Business), fall back to Analyze — it's in
   // every tier's allowed list, so it's always a safe default.
+  const [agentOpen, setAgentOpen] = useState(false);
   const [tab, setTab] = useState(() => (TIER_TABS[tier] || TIER_TABS.full).includes('Analyze') ? 'Analyze' : (TIER_TABS[tier] || TIER_TABS.full)[0]);
   // Resizable side panels (remembered between visits). The right panel is the Image Lab on the Spectra tab and needs more room by default.
   const [leftW, setLeftW, resetLeftW] = usePersistentSize('vayu.panel.left', 330, 260, 560);
@@ -2956,6 +2958,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
   // (and thus never destroys) the underlying Leaflet map instance.
   return (
     <div style={{ width:'100vw', height:'100vh', position:'relative', display:'flex', flexDirection:'column', overflow:'hidden', background:'#0a0c0f' }}>
+      {agentOpen && <AgentChat apiUrl={API_URL} onClose={() => setAgentOpen(false)} />}
       <div style={{ flex:1, minHeight:0, position:'relative', display: isMobile ? 'block' : 'flex', overflow:'hidden' }}>
         {!isMobile && (
           <div style={{ width:leftW, flexShrink:0, height:'100%', zIndex:10, position:'relative' }}>
@@ -2973,6 +2976,7 @@ export default function App({ tier = 'full', onChangeTier, tierLocked = false })
               as the mobile/desktop layout comment above. */}
           <div style={{ display: tab === 'Orbital' ? 'none' : 'contents' }}>
             {mapEl}
+            <AgentLauncher onOpen={() => setAgentOpen(true)} isMobile={isMobile} />
             <PlaceSearchBar mapRef={mapRef} drawGroupRef={drawGroupRef} aoiBoundsRef={aoiBoundsRef} onAreaDrawn={handlePlaceSelected} isMobile={isMobile} />
             <MapOverlay result={result} isLoading={isLoading} drawnAOI={drawnAOI} isMobile={isMobile} />
             <MapLegend legend={labLegend || spectraLegend} isMobile={isMobile} />

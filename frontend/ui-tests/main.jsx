@@ -16,4 +16,5 @@ import { register as registerSpectra } from './spectra.test.jsx';
 import { register as registerView3d } from './view3d.test.jsx';
 import { register as registerWorld3d } from './view3d-world.test.jsx';
 import { register as registerImageLab } from './imagelab.test.jsx';
-export async function main() { registerViews(); registerAlerts(); registerBar(); registerConnection(); registerTierLanding(); registerSeo(); registerInstagram(); registerTierCards(); registerIrrigation(); registerFieldCheck(); registerMapLegend(); registerPathway(); registerAssessment(); registerSpectra(); registerView3d(); registerWorld3d(); registerImageLab(); return runAll(); }
+import { register as registerAgent } from './agent.test.jsx';
+export async function main() { registerViews(); registerAlerts(); registerBar(); registerConnection(); registerTierLanding(); registerSeo(); registerInstagram(); registerTierCards(); registerIrrigation(); registerFieldCheck(); registerMapLegend(); registerPathway(); registerAssessment(); registerSpectra(); registerView3d(); registerWorld3d(); registerImageLab(); registerAgent(); return runAll(); }
