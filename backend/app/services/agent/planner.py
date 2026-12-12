@@ -125,6 +125,11 @@ def parse_dates(text: str, today: dt.date) -> Tuple[Optional[Tuple[str, str]], s
             mo = (mo - 1) % 12 + 1
             start = dt.date(y, mo, min(today.day, 28))
         return (start.isoformat(), today.isoformat()), t[:m.start()] + " " + t[m.end():]
+    m = re.search(r"\b(?:over |in |during |for |within )?the\s+(?:last|past|previous)\s+(year|month|week)\b", t, re.I)       # "in the last year" = the past 12 months, not the previous calendar year
+    if m:
+        unit = m.group(1).lower()
+        start = {"year": _sub_years(today, 1), "week": today - dt.timedelta(weeks=1)}.get(unit) or dt.date(today.year - (today.month == 1), (today.month - 2) % 12 + 1, min(today.day, 28))
+        return (start.isoformat(), today.isoformat()), t[:m.start()] + " " + t[m.end():]
     m = re.search(r"\b(?:in |during |for )?last year\b", t, re.I)
     if m:
         y = today.year - 1
