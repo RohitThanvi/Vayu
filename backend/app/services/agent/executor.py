@@ -148,8 +148,14 @@ def cache_params(step: Step, area: Area, today: dt.date) -> Dict[str, Any]:
 
 
 def default_compute(tool_id: str, geometry: Dict[str, Any], start: str, end: str) -> Dict[str, Any]:
+    t = R.tool(tool_id)
+    if t.source == "spectra":                       # the Spectra tools return one flat result, with expiring Earth Engine URLs inside
+        from .. import gee_remote_sensing
+        res = getattr(gee_remote_sensing, t.metric_fn)(aoi=geometry, start_date=start, end_date=end)
+        keep = {k: v for k, v in res.items() if k not in R.TRANSIENT_KEYS}
+        return {"metrics": json.loads(json.dumps(keep, default=str)), "ee_image": None}      # JSON-safe, so it can be cached
     from .. import gee_client                       # imported late: needs the Earth Engine client library
-    fn = getattr(gee_client, R.tool(tool_id).metric_fn)
+    fn = getattr(gee_client, t.metric_fn)
     return fn(aoi=geometry, start_date=start, end_date=end)
 
 
@@ -199,7 +205,7 @@ async def run_step(index: int, step: Step, area: Area, *, rec: RunRecord, today:
     v = R.tool(step.tool).interpret(metrics, window)
     if store is not None and not from_cache and v["status"] in (R.OK, R.NOT_APPLICABLE):         # an "insufficient" answer may just be a bad pass: do not remember it
         store.set(key, metrics, 7 * 24 * 3600)
-    layer = v["status"] == R.OK
+    layer = v["status"] == R.OK and bool(R.tool(step.tool).layer)          # a tool with no map layer offers no "Open map"
     if layer:
         rec.layers[index] = {"image": image, "tool": step.tool, "geometry": area.geometry, "start": step.start, "end": step.end}
     caveats = list(v["caveats"]) + list(area.notes if area.large else [])

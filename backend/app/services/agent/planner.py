@@ -22,6 +22,9 @@ MIN_YEAR = 1980
 EXAMPLES = ["deforestation in Chennai since 2018", "built-up change in Madurai from 2019 to 2024", "land surface temperature in Jaipur over the last 5 years", "flood extent in Kochi in August 2024"]
 
 SPLIT_RE = re.compile(r"\s*(?:,|;|&|\band\b|\bthen\b|\bplus\b|\bas well as\b|\balong with\b|\balso\b)\s*", re.I)
+AVERAGE_RE = re.compile(r"\s*,?\s*\bon\s+(?:an\s+)?(?:average|avg)\b\s*,?", re.I)
+YEAR_RANGE_AND_RE = re.compile(r"\bbetween\s+(1\d{3}|20\d{2})\s+and\s+(1\d{3}|20\d{2})\b", re.I)
+TRAILING_FILLER_RE = re.compile(r"[\s,]+(?:on\s+(?:an\s+)?average|on\s+avg|in\s+total|in\s+general|overall|please|thanks|thank you)$", re.I)
 PLACE_PREP_RE = re.compile(r"\b(?:in|for|of|at|around|near|over|within|across)\s+(?!the\s+(?:last|past|previous)\b)(.+)$", re.I)
 FILLER_RE = re.compile(r"^(?:please\s+|can you\s+|could you\s+|show me\s+|show\s+|give me\s+|tell me\s+|what(?:'s| is| was| are| were)?\s+(?:the\s+)?|how much\s+|how\s+|analy[sz]e\s+|check\s+|run\s+|find\s+|i want\s+|i need\s+|compare\s+)+", re.I)
 NOT_A_PLACE = {"", "the", "a", "an", "it", "there", "this", "that", "here", "last", "past", "recent", "recently"}
@@ -156,7 +159,11 @@ def clean_place(text: str) -> str:
     p = re.sub(r"[?!.]+$", "", text.strip())
     p = re.sub(r"^(?:the\s+)", "", p, flags=re.I)
     p = re.sub(r"\s+", " ", p).strip(" ,")
-    return p
+    while True:                                     # "Jaipur on an average" -> "Jaipur"
+        q = TRAILING_FILLER_RE.sub("", p).strip(" ,")
+        if q == p:
+            return p
+        p = q
 
 
 def _extract_place(clause: str) -> Optional[str]:
@@ -197,6 +204,8 @@ def route(text: str, today: Optional[dt.date] = None) -> Plan:
         if hint in low and not any(find_tool(c) for c in SPLIT_RE.split(low)):
             return Plan(False, message=msg, examples=EXAMPLES)
     # Date phrases first (so "in 2022" is not read as a place), remembering which clause each belongs to.
+    raw = AVERAGE_RE.sub(" ", raw)                                             # "on an average" is never a place, wherever it sits ("Pune, on an average, since 2019")
+    raw = YEAR_RANGE_AND_RE.sub(r"between \1 to \2", raw)                 # "between 2019 and 2023" is one period, not two clauses
     clauses_raw = [c for c in SPLIT_RE.split(raw) if c and c.strip()]
     clauses: List[Dict[str, Any]] = []
     for c in clauses_raw:
@@ -205,6 +214,7 @@ def route(text: str, today: Optional[dt.date] = None) -> Plan:
         except ValueError as e:
             return Plan(False, message=str(e), examples=EXAMPLES)
         rest = FILLER_RE.sub("", rest.strip()).strip()
+        rest = re.sub(r"\blights? at night\b", "night lights", rest, flags=re.I)          # keep the "at" inside this phrase from being read as "at <place>"
         clauses.append({"text": rest, "dates": dates, "tool": find_tool(rest.lower()), "place": _extract_place(rest)})
     distinct_dates = {c["dates"] for c in clauses if c["dates"]}
     # Place-only clauses ("... and Madurai") take the previous clause's tool; tool-only clauses take the next clause's place.

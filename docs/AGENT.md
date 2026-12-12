@@ -14,8 +14,11 @@ text -> planner (deterministic router; LLM only for what it cannot resolve) -> p
 ## Decisions (Rohit) and assumptions (mine - change them if wrong)
 - Entry: circular Vayu-logo button, top centre above the location search; opens a full-screen Claude-style chat with a back button to the terminal. Results stay in the chat. A map result opens a map-only view (no tier panels). File downloads are offered as buttons in the chat. *(decided)*
 - Area rule: a place name means the place as generally known ("Chennai" = the city only). The answer states the boundary used (name, OpenStreetMap object, km2); extend-to-larger-area is a follow-up (phase 4, not built). *(decided)*
-- v1 tools (7): forest loss, built-up change, vegetation change, surface-water change, flood extent (radar), burned area, land surface temperature. *(assumed; recommended default)*
-  - Left out on purpose: drought index (the v1 NDDI is being replaced, see the v2 audit) and soil moisture (data coarser than a city).
+- Tools now (8): forest loss, built-up change, vegetation change, surface-water change, flood extent (radar), burned area, land surface temperature, night-time lights (VIIRS).
+  - The first seven wrap the nine-metric functions in `gee_client.py`; night lights wraps the existing Spectra tool (`source="spectra"` in the registry), so the other Spectra tools can be added one at a time.
+  - The Spectra tools that fit a chat (a place and a period, nothing else) and are not in yet: spectral indices, index time series, terrain, land cover (LULC and Dynamic World), snow cover, SAR backscatter, change detection, burn severity, atmospheric composition, water dynamics, spectral composites, vegetation drought index, forest structure (GEDI), timelapse, water quality, ocean productivity.
+  - Cannot be run from a chat at all: supervised classification (needs the user's own training points) and accuracy assessment (needs the user's own reference points).
+  - Left out on purpose for now: the old drought index (the v1 NDDI is being replaced, see the v2 audit) and soil moisture (data coarser than a city).
 - A plan whose estimated time is over 30 s, or that was interpreted by the LLM, or has an ambiguous/point-only/large place, asks for a go-ahead first. *(assumed; recommended default)* The per-tool seconds are ESTIMATES (nothing was timed live).
 - No PDF report yet: downloads are the numbers (CSV) and the boundary (GeoJSON), made in the browser. *(assumed)*
 

@@ -125,6 +125,58 @@ def interpret_lst(m: Dict[str, Any], window: Dict[str, str]) -> Dict[str, Any]:
     return verdict(OK, f"Mean land surface temperature went from {s:.1f} C to {e:.1f} C ({ch:+.1f} C).", nums, cav)
 
 
+NIGHT_MIN_COMMON_MONTHS = 4               # ESTIMATE: fewer shared usable months than this and a year-to-year comparison is not offered
+NIGHT_UNIT = "nW/sr/cm2"                  # from the tool's own units string ("nW/sr/cm² (avg_rad)")
+TRANSIENT_KEYS = ("map_layer", "download_url", "download_note", "tile_url")       # Earth Engine URLs that expire: never cached, never shown
+
+
+def interpret_night_lights(m: Dict[str, Any], window: Dict[str, str]) -> Dict[str, Any]:
+    """Year-to-year change in night-time light, from the monthly series the Night Lights tool returned. Only months with a usable reading in BOTH years are compared, so a year that is
+    missing months (the product lags real time) is not set against a full one, and a month with no cloud-free observation is a gap, never darkness. No significance test is claimed."""
+    pts = m.get("points")
+    if not isinstance(pts, list):
+        return verdict(INSUFFICIENT, "The night-light statistics could not be read for this area.", [])
+    months: Dict[int, Dict[int, float]] = {}
+    total: Dict[int, int] = {}
+    for p in pts:
+        d = p.get("date") if isinstance(p, dict) else None
+        if not isinstance(d, str) or len(d) < 7 or not d[:4].isdigit() or not d[5:7].isdigit():
+            continue
+        y, mo = int(d[:4]), int(d[5:7])
+        total[y] = total.get(y, 0) + 1
+        v = _num(p.get("value"))
+        if v is not None:
+            months.setdefault(y, {})[mo] = v
+    usable = sum(len(v) for v in months.values())
+    cav = [c for c in (m.get("caveats") or []) if isinstance(c, str) and "Mann-Kendall" not in c]
+    cav.append("Each figure is the average of the monthly area-mean radiance over the months used; months with no cloud-free observation are left out, not counted as dark.")
+    if usable == 0:
+        return verdict(INSUFFICIENT, "No cloud-free night-time observations were usable over this area in the period, so brightness can be neither compared nor ruled out.", [_n("Months in the period", len(pts), "", 0), _n("Usable months", 0, "", 0)], cav)
+    years = sorted(months)
+    if len(years) == 1:
+        y = years[0]
+        vals = list(months[y].values())
+        mean = sum(vals) / len(vals)
+        return verdict(OK, f"Average night-light radiance in {y} was {mean:.2f} {NIGHT_UNIT} ({len(vals)} of {total[y]} months usable). The period covers one year only, so no change is calculated.",
+                       [_n(f"Average radiance {y}", mean, NIGHT_UNIT), _n("Usable months", len(vals), f"of {total[y]}", 0)], cav)
+    y0, y1 = years[0], years[-1]
+    common = sorted(set(months[y0]) & set(months[y1]))
+    if len(common) < NIGHT_MIN_COMMON_MONTHS:
+        return verdict(INSUFFICIENT, f"Only {len(common)} calendar month(s) have a usable reading in both {y0} and {y1}, too few for a fair comparison.",
+                       [_n(f"Usable months {y0}", len(months[y0]), f"of {total[y0]}", 0), _n(f"Usable months {y1}", len(months[y1]), f"of {total[y1]}", 0), _n("Months usable in both", len(common), "", 0)], cav)
+    a = sum(months[y0][mo] for mo in common) / len(common)
+    b = sum(months[y1][mo] for mo in common) / len(common)
+    diff = b - a
+    pct = diff / a * 100 if a > 0 else None
+    word = "rose" if diff > 0 else "fell"                    # (an exact tie is worded separately below)
+    pct_txt = f" ({pct:+.1f} %)" if pct is not None else " (a percentage is not given because the starting level is not above zero)"
+    if len(common) < max(len(months[y0]), len(months[y1])) or len(common) < 12:
+        cav.append(f"Compared on the {len(common)} calendar month(s) usable in both years, so the two averages cover the same part of the seasonal cycle.")
+    cav.append("No significance test is applied: month-to-month noise, cloud and temporary lights mean a small difference may not be real.")
+    head = f"Average night-light radiance {word} from {a:.2f} in {y0} to {b:.2f} in {y1} {NIGHT_UNIT}{pct_txt}." if diff != 0 else f"Average night-light radiance did not change between {y0} and {y1} ({a:.2f} {NIGHT_UNIT})."
+    return verdict(OK, head, [_n(f"Average radiance {y0}", a, NIGHT_UNIT), _n(f"Average radiance {y1}", b, NIGHT_UNIT), _n("Change", diff, NIGHT_UNIT), _n("Change", pct, "%", 1), _n("Months compared", len(common), "", 0)], cav)
+
+
 # ------------------------------------------------------------------------------------------------ tool contracts
 @dataclass(frozen=True)
 class Tool:
@@ -141,10 +193,11 @@ class Tool:
     default_days: int                       # default window length when the request names none (ESTIMATE)
     interpret: Callable[[Dict[str, Any], Dict[str, str]], Dict[str, Any]]
     layer: Dict[str, Any] = field(default_factory=dict)      # how to draw the result on a map: {"title", "color", "meaning"}
+    source: str = "metrics"                 # "metrics": services/gee_client.py (returns {metrics, ee_image}); "spectra": services/gee_remote_sensing.py (returns one flat result)
 
     def public(self) -> Dict[str, Any]:
         return {"id": self.id, "label": self.label, "measures": self.measures, "cannot_claim": self.cannot_claim, "typical_seconds_estimate": self.typical_seconds, "min_start": self.min_start,
-                "needs_two_years": self.compares_two_years, "default_days": self.default_days}
+                "needs_two_years": self.compares_two_years, "default_days": self.default_days, "has_map": bool(self.layer)}
 
 
 REGISTRY: Dict[str, Tool] = {t.id: t for t in [
@@ -169,6 +222,10 @@ REGISTRY: Dict[str, Tool] = {t.id: t for t in [
     Tool("land_surface_temperature", "Land surface temperature", "compute_land_surface_temperature", [r"land surface temp", r"surface temperature", r"\blst\b", r"heat island", r"\buhi\b", r"heat ?wave", r"\bheat\b"],
          "Landsat land surface temperature, compared between the first and last year of the window, with hotspot area.", ["air temperature", "how hot people feel", "why it changed"],
          30, True, "2013-03-18", True, 3 * 365, interpret_lst, {"title": "Hotspots", "color": "#FF4136", "meaning": "pixels flagged as thermal hotspots"}),
+    Tool("night_lights", "Night-time lights (VIIRS)", "compute_night_lights", [r"night[\s-]?time lights?", r"night[\s-]?lights?", r"\bviirs\b", r"lights? at night", r"light radiance"],
+         "Monthly average night-time light radiance (VIIRS Day/Night Band, about 464 m) over the area, compared between the first and last calendar year of the window on the months usable in both.",
+         ["economic output or GDP", "population", "why lighting changed", "that a month without a reading was dark"],
+         30, True, "2014-01-01", False, 2 * 365, interpret_night_lights, {}, "spectra"),
 ]}
 
 OUT_OF_SCOPE_HINTS = {

@@ -15,11 +15,12 @@ W = {"start": "2021-01-01", "end": "2025-12-31"}
 
 # ------------------------------------------------------------------------------------------------ registry
 def test_every_tool_points_at_a_real_metric_function_and_has_a_complete_contract():
-    from app.services import gee_client
-    assert set(R.REGISTRY) == {"deforestation", "builtup_change", "vegetation_change", "water_change", "flood_detection", "fire_detection", "land_surface_temperature"}
+    from app.services import gee_client, gee_remote_sensing
+    assert set(R.REGISTRY) == {"deforestation", "builtup_change", "vegetation_change", "water_change", "flood_detection", "fire_detection", "land_surface_temperature", "night_lights"}
     for t in R.REGISTRY.values():
-        assert callable(getattr(gee_client, t.metric_fn)), t.id
-        assert t.keywords and t.measures and t.cannot_claim and t.typical_seconds > 0 and t.layer["color"] and t.layer["title"]
+        assert t.source in ("metrics", "spectra") and callable(getattr({"metrics": gee_client, "spectra": gee_remote_sensing}[t.source], t.metric_fn)), t.id
+        assert t.keywords and t.measures and t.cannot_claim and t.typical_seconds > 0
+        assert (t.layer["color"] and t.layer["title"]) if t.layer else t.public()["has_map"] is False       # a tool either has a complete map layer or says it has none
         assert dt.date.fromisoformat(t.min_start) < TODAY and t.default_days >= 30
         assert set(t.public()) >= {"id", "label", "measures", "cannot_claim", "typical_seconds_estimate", "needs_two_years"}
     assert [t for t in R.REGISTRY.values() if t.compares_two_years and t.default_days < R.MIN_COMPARE_DAYS] == []     # a default window must be runnable
