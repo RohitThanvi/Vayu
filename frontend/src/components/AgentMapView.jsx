@@ -17,7 +17,8 @@ export default function AgentMapView({ layer, place, onBack }) {
   useEffect(() => {
     const L = window.L;
     if (!L || !divRef.current) { setProblem('The map library did not load. Check your connection and reopen the map.'); return undefined; }
-    const map = L.map(divRef.current, { zoomControl: true, attributionControl: true });
+    const map = L.map(divRef.current, { zoomControl: false, attributionControl: true });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);        // not top-left: that corner holds the Back button
     const base = L.tileLayer(ESRI_HIGH_RES_URL, { attribution: ESRI_ATTRIBUTION, maxZoom: 22, maxNativeZoom: 19 }).addTo(map);
     try { attachEsriZoomGuard(map, base); } catch { /* the guard is a nicety */ }
     tileRef.current = L.tileLayer(layer.tile_url, { opacity: 0.85, maxZoom: 22 }).addTo(map);

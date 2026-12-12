@@ -1,6 +1,6 @@
 # Vayu agent (chat that plans and runs tools)
 
-Status: backend built and mock-tested (phases 0-1); chat screen, map-only view and downloads follow in the frontend. **Nothing here has run against live Earth Engine or live Nominatim** (the dev sandbox cannot reach them). See "Live checks".
+Status: backend (phases 0-1) and the chat screen with map-only view and downloads (phases 2-3) are built and mock-tested; the extend-to-a-larger-area follow-up (phase 4) and the live checks (phase 5) are not done. The chat UI was also checked in a real browser (Chromium, desktop and phone widths) with the server replies stubbed. **Nothing here has run against live Earth Engine or live Nominatim** (the dev sandbox cannot reach them). See "Live checks".
 
 ## What it does
 A person types a request ("deforestation in Chennai and built-up change in Madurai since 2018"). The agent turns it into a plan, shows what it understood (places, boundaries, period, time estimate), runs the steps **one after another**, streams each result, and ends with a summary. The person never picks a tool or draws an area.

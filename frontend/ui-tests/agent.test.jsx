@@ -32,7 +32,7 @@ function fakeLeaflet() {
   const log = [];
   const obj = (name, args) => { log.push([name, ...args]); const o = { addTo() { return o; }, setOpacity(v) { log.push(['opacity', v]); }, remove() { log.push(['remove']); }, fitBounds(...b) { log.push(['fitBounds', ...b]); }, setView(...v) { log.push(['setView', ...v]); }, invalidateSize() {}, on() {}, getZoom() { return 5; } }; return o; };
   const prev = window.L;
-  window.L = { map: (...a) => obj('map', a), tileLayer: (...a) => obj('tileLayer', a), geoJSON: (...a) => obj('geoJSON', a) };
+  window.L = { map: (...a) => obj('map', a), tileLayer: (...a) => obj('tileLayer', a), geoJSON: (...a) => obj('geoJSON', a), control: { zoom: (...a) => obj('zoom', a) } };
   return { log, restore: () => { window.L = prev; } };
 }
 
@@ -55,6 +55,22 @@ export function register() {
     eq(events, [{ type: 'start' }, { type: 'done' }]); eq(rest, 'data: {"type":"par');
     eq(AG.parseSse('').events, []);
     eq(AG.parseSse('data:{"a":1}\n\n').events, [{ a: 1 }]);
+  });
+
+  test('Agent lib: an event is everything up to the blank line - several data lines are one event, and a comment inside the block does not spoil it', () => {
+    eq(AG.parseSse('data: {"a":\ndata: 1}\n\n').events, [{ a: 1 }]);
+    eq(AG.parseSse(': keepalive\ndata: {"b":2}\n\n').events, [{ b: 2 }]);
+    eq(AG.parseSse('event: x\ndata: {"c":3}\n\n').events, [{ c: 3 }]);
+  });
+
+  test('Agent lib: a download hands the file to the browser, then releases it after a second (not before)', async () => {
+    const created = []; const revoked = []; const prevC = URL.createObjectURL; const prevR = URL.revokeObjectURL; const prevClick = window.HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = (b) => { created.push(b); return 'blob:z'; }; URL.revokeObjectURL = (u) => revoked.push(u); window.HTMLAnchorElement.prototype.click = function () {};
+    AG.downloadText('a.csv', 'text/csv', 'x,y');
+    eq(created.length, 1); eq(revoked, []); eq(qa(document, 'a[download]').length, 0);          // the link is removed right after the click
+    await new Promise((r) => setTimeout(r, 1150));
+    eq(revoked, ['blob:z']);
+    URL.createObjectURL = prevC; URL.revokeObjectURL = prevR; window.HTMLAnchorElement.prototype.click = prevClick;
   });
 
   test('Agent lib: a stream split anywhere (even inside a multi-byte character) yields the same events', async () => {
@@ -316,6 +332,20 @@ export function register() {
     eq(qa(m.container, '[data-step-state]').map((e) => e.getAttribute('data-step-state')), ['error', 'done']); s.restore();
   });
 
+  test('Agent chat: a place that is only a point says so on the plan card and on its result, never "boundary"', async () => {
+    const pv = JSON.parse(JSON.stringify(FX.preview_two));
+    Object.values(pv.areas).forEach((a) => { a.source = 'osm_point_circle'; a.notes = ['OpenStreetMap has only a point for this place.']; });
+    route('/agent/plan', pv);
+    const m = await open(); await ask(m, 'x');
+    const card = text(q(m.container, '[data-plan-card]'));
+    ok(card.includes('a 2 km circle around the point') && card.includes('no boundary exists in OpenStreetMap')); lacks(card, 'OpenStreetMap boundary');
+    const circ = (r) => ({ ...r, area: { ...r.area, source: 'osm_point_circle' } });
+    const s = stub({ runChunks: [sse(FX.events_two.map((e) => ({ ...e, ...(e.result ? { result: circ(e.result) } : {}), ...(e.results ? { results: e.results.map(circ) } : {}) })))] });
+    await click(q(m.container, '[data-run]')); await flush(60);
+    ok(text(q(m.container, '[data-result]')).includes('circle:')); lacks(text(q(m.container, '[data-result]')), 'boundary:');
+    s.restore();
+  });
+
   test('Agent chat: a stopped run still shows its summary and downloads, and ok results are marked green', async () => {
     route('/agent/plan', FX.preview_two);
     const done = FX.events_two[FX.events_two.length - 1];
@@ -366,6 +396,8 @@ export function register() {
   test('Agent map view: opacity slider changes the layer, a missing map library is explained, the layer is not remounted by opacity', async () => {
     const L = fakeLeaflet(); let back = 0;
     const m = await mount(<AgentMapView layer={FX.layer} place="Madurai" onBack={() => { back++; }} />);
+    eq(L.log.find((e) => e[0] === 'map')[2].zoomControl, false, 'the default zoom buttons would sit under the Back button');
+    eq(L.log.find((e) => e[0] === 'zoom')[1], { position: 'bottomright' });
     const slider = q(m.container, 'input[type=range]'); await typeInto(slider, '0.4'); await flush(10);
     ok(L.log.some((e) => e[0] === 'opacity' && Math.abs(e[1] - 0.4) < 1e-9)); eq(L.log.filter((e) => e[0] === 'map').length, 1, 'a slider move does not rebuild the map');
     await click(q(m.container, '[aria-label="Back to chat"]')); eq(back, 1); await m.unmount(); ok(L.log.some((e) => e[0] === 'remove')); L.restore();
