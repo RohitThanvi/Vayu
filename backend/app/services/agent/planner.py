@@ -25,7 +25,7 @@ SPLIT_RE = re.compile(r"\s*(?:,|;|&|\band\b|\bthen\b|\bplus\b|\bas well as\b|\ba
 AVERAGE_RE = re.compile(r"\s*,?\s*\bon\s+(?:an\s+)?(?:average|avg)\b\s*,?", re.I)
 YEAR_RANGE_AND_RE = re.compile(r"\bbetween\s+(1\d{3}|20\d{2})\s+and\s+(1\d{3}|20\d{2})\b", re.I)
 TRAILING_FILLER_RE = re.compile(r"[\s,]+(?:on\s+(?:an\s+)?average|on\s+avg|in\s+total|in\s+general|overall|please|thanks|thank you)$", re.I)
-PLACE_PREP_RE = re.compile(r"\b(?:in|for|of|at|around|near|over|within|across)\s+(?!the\s+(?:last|past|previous)\b)(.+)$", re.I)
+PLACE_PREP_RE = re.compile(r"\b(?:in|for|of|at|around|near|over|within|across|off|along)\s+(?!the\s+(?:last|past|previous)\b)(.+)$", re.I)
 FILLER_RE = re.compile(r"^(?:please\s+|can you\s+|could you\s+|show me\s+|show\s+|give me\s+|tell me\s+|what(?:'s| is| was| are| were)?\s+(?:the\s+)?|how much\s+|how\s+|analy[sz]e\s+|check\s+|run\s+|find\s+|i want\s+|i need\s+|compare\s+)+", re.I)
 NOT_A_PLACE = {"", "the", "a", "an", "it", "there", "this", "that", "here", "last", "past", "recent", "recently"}
 MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"], 1)}
@@ -37,14 +37,15 @@ class Step:
     place: str
     start: str
     end: str
-    dates_from: str = "default"               # "query" | "default"
+    dates_from: str = "default"               # "query" | "default" | "none" (a tool with no time period)
     notes: List[str] = field(default_factory=list)
+    params: Dict[str, Any] = field(default_factory=dict)       # e.g. {"index": "ndwi"}: only what the request itself named; the tool's own defaults otherwise
 
-    def key(self) -> Tuple[str, str, str, str]:
-        return (self.tool, " ".join(self.place.lower().split()), self.start, self.end)
+    def key(self) -> Tuple[str, str, str, str, str]:
+        return (self.tool, " ".join(self.place.lower().split()), self.start, self.end, json.dumps(self.params, sort_keys=True))
 
     def public(self) -> Dict[str, Any]:
-        return {"tool": self.tool, "label": R.tool(self.tool).label, "place": self.place, "start": self.start, "end": self.end, "dates_from": self.dates_from, "notes": self.notes}
+        return {"tool": self.tool, "label": R.tool(self.tool).label, "place": self.place, "start": self.start, "end": self.end, "dates_from": self.dates_from, "notes": self.notes, "params": self.params}
 
 
 @dataclass
@@ -146,12 +147,13 @@ def parse_dates(text: str, today: dt.date) -> Tuple[Optional[Tuple[str, str]], s
 # ------------------------------------------------------------------------------------------------ router
 def find_tool(clause: str) -> Optional[str]:
     """The tool a clause asks for. Where several match, the one whose keyword appears first wins; 'forest cover/tree cover' without 'loss' still means the forest tool."""
-    best: Optional[Tuple[int, str]] = None
+    best: Optional[Tuple[Tuple[int, int], str]] = None
     for tid, t in R.REGISTRY.items():
         for kw in t.keywords:
             m = re.search(kw, clause, re.I)
-            if m and (best is None or m.start() < best[0]):
-                best = (m.start(), tid)
+            rank = (m.start(), -(m.end() - m.start())) if m else None          # earliest first; at the same spot the longer (more specific) keyword wins: "ndvi trend" over "ndvi"
+            if m and (best is None or rank < best[0]):
+                best = (rank, tid)
     return best[1] if best else None
 
 
@@ -166,8 +168,13 @@ def clean_place(text: str) -> str:
         p = q
 
 
-def _extract_place(clause: str) -> Optional[str]:
-    m = PLACE_PREP_RE.search(clause)
+IS_PLACE_RE = re.compile(r"\b(?:is|are|was|were)\s+(?!(?:the|there|it|this|that|a|an|not|no)\b)([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*){0,3}?)"
+                         r"(?:\s+(?:getting|becoming|growing|turning|looking|doing|affected|polluted|hotter|greener|warmer|brighter)\b.*)?[?!.]*$", re.I)
+
+
+def _extract_place(clause: str, allow_is: bool = False) -> Optional[str]:
+    """The place a clause is about: after a preposition ("in Pune", "off Goa"), else the name after "is" ("how high is Shimla", "is Jaipur getting hotter")."""
+    m = PLACE_PREP_RE.search(clause) or (IS_PLACE_RE.search(clause) if allow_is else None)       # the "is <place>" reading is only for a clause that already names a tool
     if not m:
         return None
     p = clean_place(m.group(1))
@@ -188,7 +195,25 @@ def describe_days(n: int) -> str:
     return f"{n} days"
 
 
+INDEX_IDS = ["ndvi", "ndwi", "mndwi", "ndbi", "savi", "evi", "ndsi", "ndmi", "ndre", "msavi2", "nbr"]
+INDEX_RE = re.compile(r"\b(" + "|".join(INDEX_IDS) + r")\b", re.I)
+
+
+def infer_params(tool_id: str, text: str, start: str = "", end: str = "") -> Dict[str, Any]:
+    """Parameters a tool needs beyond place and period, taken only from what the request says. The index tools read an index name (NDVI when none is named)."""
+    if R.tool(tool_id).needs_index:
+        m = INDEX_RE.search(text or "")
+        params: Dict[str, Any] = {"index": m.group(1).lower() if m else "ndvi"}
+        if tool_id == "index_series":
+            long_window = bool(start and end) and (dt.date.fromisoformat(end) - dt.date.fromisoformat(start)).days > 730          # one Earth Engine call per period: keep long windows to quarters
+            params["interval"] = "quarter" if long_window or re.search(r"quarter", text or "", re.I) else "month"
+        return params
+    return {}
+
+
 def default_window(tool_id: str, today: dt.date) -> Tuple[str, str]:
+    if R.tool(tool_id).static:
+        return ("", "")
     t = R.tool(tool_id)
     return ((today - dt.timedelta(days=t.default_days)).isoformat(), today.isoformat())
 
@@ -213,9 +238,11 @@ def route(text: str, today: Optional[dt.date] = None) -> Plan:
             dates, rest = parse_dates(c, today)
         except ValueError as e:
             return Plan(False, message=str(e), examples=EXAMPLES)
-        rest = FILLER_RE.sub("", rest.strip()).strip()
+        full = rest.strip()                                                          # the tool is looked for before the filler is stripped: "how high is Shimla" needs its "how"
+        rest = FILLER_RE.sub("", full).strip()
         rest = re.sub(r"\blights? at night\b", "night lights", rest, flags=re.I)          # keep the "at" inside this phrase from being read as "at <place>"
-        clauses.append({"text": rest, "dates": dates, "tool": find_tool(rest.lower()), "place": _extract_place(rest)})
+        tool_id = find_tool(rest.lower()) or find_tool(full.lower())
+        clauses.append({"text": rest, "dates": dates, "tool": tool_id, "place": _extract_place(rest, allow_is=tool_id is not None)})
     distinct_dates = {c["dates"] for c in clauses if c["dates"]}
     # Place-only clauses ("... and Madurai") take the previous clause's tool; tool-only clauses take the next clause's place.
     warnings: List[str] = []
@@ -247,15 +274,21 @@ def route(text: str, today: Optional[dt.date] = None) -> Plan:
         dates, src = c["dates"], "query"
         if dates is None and len(distinct_dates) == 1:
             dates = next(iter(distinct_dates))
+        if R.tool(c["tool"]).static:                                  # no time period for this tool: say so if the request named one
+            s = Step(c["tool"], c["place"], "", "", dates_from="none", params=infer_params(c["tool"], c["text"]))
+            if dates is not None:
+                s.notes.append(f"{R.tool(c['tool']).label} has no time period (it describes the place as mapped), so the dates you gave were ignored.")
+            steps.append(s)
+            continue
         if dates is None:
             dates, src = default_window(c["tool"], today), "default"
-        s = Step(c["tool"], c["place"], dates[0], dates[1], dates_from=src)
+        s = Step(c["tool"], c["place"], dates[0], dates[1], dates_from=src, params=infer_params(c["tool"], c["text"], dates[0], dates[1]))
         if src == "default":
             s.notes.append(f"No period was given, so the last {describe_days(R.tool(c['tool']).default_days)} are used.")
         steps.append(s)
     if not steps:
         return Plan(False, message="I could not find a place and something to measure in that. Try one of these:", examples=EXAMPLES)
-    unique: Dict[Tuple[str, str, str, str], Step] = {}
+    unique: Dict[Tuple[str, ...], Step] = {}
     for s in steps:
         unique.setdefault(s.key(), s)
     if len(unique) < len(steps):
@@ -312,6 +345,9 @@ def validate_llm_plan(data: Optional[Dict[str, Any]], today: dt.date) -> Plan:
         place = s.get("place")
         if not isinstance(place, str) or clean_place(place).lower() in NOT_A_PLACE or len(place) > 80:
             return Plan(False, source="llm", message="Which place do you mean?", examples=EXAMPLES)
+        if R.tool(s["tool"]).static:
+            steps.append(Step(s["tool"], clean_place(place), "", "", dates_from="none"))
+            continue
         a, b = s.get("start"), s.get("end")
         src = "query" if (a and b) else "default"
         if not (a and b):
@@ -322,7 +358,7 @@ def validate_llm_plan(data: Optional[Dict[str, Any]], today: dt.date) -> Plan:
             return Plan(False, source="llm", message="I couldn't read the dates in that. Try “since 2018” or “from 2019 to 2023”.", examples=EXAMPLES)
         if da.year < MIN_YEAR or db > today:
             return Plan(False, source="llm", message="Those dates are outside the range I can analyse.", examples=EXAMPLES)
-        st = Step(s["tool"], clean_place(place), da.isoformat(), db.isoformat(), dates_from=src)
+        st = Step(s["tool"], clean_place(place), da.isoformat(), db.isoformat(), dates_from=src, params=infer_params(s["tool"], "", da.isoformat(), db.isoformat()))
         why = R.check_window(st.tool, st.start, st.end, today)
         if why:
             st.notes.append(why)

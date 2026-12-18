@@ -144,16 +144,42 @@ def geometry_hash(geometry: Dict[str, Any]) -> str:
 
 
 def cache_params(step: Step, area: Area, today: dt.date) -> Dict[str, Any]:
-    return {"tool": step.tool, "geom": geometry_hash(area.geometry), "start": step.start, "end": step.end, "as_of": today.isoformat(), "engine": CACHE_VERSION}
+    p = {"tool": step.tool, "geom": geometry_hash(area.geometry), "start": step.start, "end": step.end, "as_of": today.isoformat(), "engine": CACHE_VERSION}
+    if step.params:                                              # an NDWI answer must never be served for an NDVI question
+        p["params"] = dict(sorted(step.params.items()))
+    return p
 
 
-def default_compute(tool_id: str, geometry: Dict[str, Any], start: str, end: str) -> Dict[str, Any]:
+def _strip(value: Any) -> Any:
+    """Drop the Earth Engine URLs that expire (at any depth), so the rest can be cached and shown."""
+    if isinstance(value, dict):
+        return {k: _strip(v) for k, v in value.items() if k not in R.TRANSIENT_KEYS}
+    if isinstance(value, list):
+        return [_strip(v) for v in value]
+    return value
+
+
+def spectra_kwargs(t: R.Tool, geometry: Dict[str, Any], start: str, end: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """The arguments a Spectra function takes for this tool: nothing but the area for the static ones, the named index for the index tools, the first and last year for the change tool."""
+    if t.static:
+        return {"aoi": geometry}
+    idx = params.get("index") or "ndvi"
+    if t.id == "index_values":
+        return {"aoi": geometry, "start_date": start, "end_date": end, "indices": [idx]}
+    if t.id == "index_series":
+        return {"aoi": geometry, "index_id": idx, "start_date": start, "end_date": end, "interval": params.get("interval") or "month"}
+    if t.id == "index_change":
+        s, e = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+        return {"aoi": geometry, "index_id": idx, "period1_start": start, "period1_end": (s + dt.timedelta(days=365)).isoformat(), "period2_start": (e - dt.timedelta(days=365)).isoformat(), "period2_end": end}
+    return {"aoi": geometry, "start_date": start, "end_date": end}
+
+
+def default_compute(tool_id: str, geometry: Dict[str, Any], start: str, end: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     t = R.tool(tool_id)
     if t.source == "spectra":                       # the Spectra tools return one flat result, with expiring Earth Engine URLs inside
         from .. import gee_remote_sensing
-        res = getattr(gee_remote_sensing, t.metric_fn)(aoi=geometry, start_date=start, end_date=end)
-        keep = {k: v for k, v in res.items() if k not in R.TRANSIENT_KEYS}
-        return {"metrics": json.loads(json.dumps(keep, default=str)), "ee_image": None}      # JSON-safe, so it can be cached
+        res = getattr(gee_remote_sensing, t.metric_fn)(**spectra_kwargs(t, geometry, start, end, params or {}))
+        return {"metrics": json.loads(json.dumps(_strip(res), default=str)), "ee_image": None}      # JSON-safe, so it can be cached
     from .. import gee_client                       # imported late: needs the Earth Engine client library
     fn = getattr(gee_client, t.metric_fn)
     return fn(aoi=geometry, start_date=start, end_date=end)
@@ -200,7 +226,8 @@ async def run_step(index: int, step: Step, area: Area, *, rec: RunRecord, today:
     from_cache = metrics is not None
     image = None
     if metrics is None:
-        out = await queue.run(lambda: compute(step.tool, area.geometry, step.start, step.end), timeout)
+        call = (lambda: compute(step.tool, area.geometry, step.start, step.end, params=dict(step.params))) if step.params else (lambda: compute(step.tool, area.geometry, step.start, step.end))
+        out = await queue.run(call, timeout)
         metrics, image = out.get("metrics") or {}, out.get("ee_image")
     v = R.tool(step.tool).interpret(metrics, window)
     if store is not None and not from_cache and v["status"] in (R.OK, R.NOT_APPLICABLE):         # an "insufficient" answer may just be a bad pass: do not remember it

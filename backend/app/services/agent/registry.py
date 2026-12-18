@@ -194,20 +194,22 @@ class Tool:
     interpret: Callable[[Dict[str, Any], Dict[str, str]], Dict[str, Any]]
     layer: Dict[str, Any] = field(default_factory=dict)      # how to draw the result on a map: {"title", "color", "meaning"}
     source: str = "metrics"                 # "metrics": services/gee_client.py (returns {metrics, ee_image}); "spectra": services/gee_remote_sensing.py (returns one flat result)
+    static: bool = False                    # no time period: the tool describes the place as mapped (terrain, a fixed land-cover map)
+    needs_index: bool = False               # takes a spectral index chosen from the request (NDVI when none is named)
 
     def public(self) -> Dict[str, Any]:
         return {"id": self.id, "label": self.label, "measures": self.measures, "cannot_claim": self.cannot_claim, "typical_seconds_estimate": self.typical_seconds, "min_start": self.min_start,
-                "needs_two_years": self.compares_two_years, "default_days": self.default_days, "has_map": bool(self.layer)}
+                "needs_two_years": self.compares_two_years, "default_days": self.default_days, "has_map": bool(self.layer), "static": self.static}
 
 
 REGISTRY: Dict[str, Tool] = {t.id: t for t in [
     Tool("deforestation", "Forest (tree cover) loss", "compute_deforestation", [r"deforest", r"forest (?:cover )?loss", r"tree (?:cover )?loss", r"loss of (?:forest|tree)", r"forest cover", r"tree cover"],
          "Tree-cover loss pixels (Hansen Global Forest Watch, 30 m) inside the area, as km2 and as a share of the year-2000 tree cover.", ["why trees were lost", "permanent deforestation vs regrowth", "tree gain"],
          25, True, "2001-01-01", False, 5 * 365, interpret_deforestation, {"title": "Tree cover loss", "color": "#FF4136", "meaning": "pixels that lost canopy in the period"}),
-    Tool("builtup_change", "Built-up area change", "compute_builtup_change", [r"built[\s-]?up", r"urban (?:expansion|growth|sprawl)", r"urbani[sz]ation", r"sprawl", r"construction", r"concretis|concretiz"],
+    Tool("builtup_change", "Built-up area change", "compute_builtup_change", [r"built[\s-]?up", r"urban (?:expansion|growth|sprawl)", r"urbani[sz]ation", r"sprawl", r"construction", r"concretis|concretiz", r"city (?:growth|expansion)"],
          "Built-up land (Dynamic World classification) gained and lost between the first and last year of the window.", ["what was built", "legal or illegal construction", "population change"],
          30, True, "2015-06-27", True, 5 * 365, interpret_builtup, {"title": "New built-up area", "color": "#FF4136", "meaning": "pixels that became built-up"}),
-    Tool("vegetation_change", "Vegetation change", "compute_vegetation_change", [r"vegetation", r"green cover", r"greenery", r"greening", r"ndvi"],
+    Tool("vegetation_change", "Vegetation change", "compute_vegetation_change", [r"vegetation", r"green cover", r"greenery", r"greening", r"ndvi (?:change|loss|decline|drop)", r"change in ndvi", r"\bgreener\b", r"less green"],
          "Vegetation (Sentinel-2 NDVI of 0.2 or more) lost and gained between the first and last year of the window.", ["why vegetation changed", "crop health", "tree vs crop vs grass"],
          30, True, "2015-06-23", True, 3 * 365, interpret_vegetation, {"title": "Vegetation loss", "color": "#FF4136", "meaning": "pixels vegetated at the start and not at the end"}),
     Tool("water_change", "Surface water change", "compute_water_change", [r"water bod", r"surface water", r"water change", r"water extent", r"\blakes?\b", r"reservoir", r"\btanks?\b"],
@@ -219,7 +221,7 @@ REGISTRY: Dict[str, Tool] = {t.id: t for t in [
     Tool("fire_detection", "Burned area (fire)", "compute_fire_detection", [r"\bfires?\b", r"wild\s?fire", r"burn(?:t|ed)? (?:area|scar)", r"burn scar", r"burnt"],
          "Burned area and fire detections from MODIS in the period.", ["the cause of a fire", "small fires", "fire intensity"],
          20, True, "2000-11-01", False, 365, interpret_fire, {"title": "Burned area", "color": "#FF4136", "meaning": "pixels MODIS recorded as burned"}),
-    Tool("land_surface_temperature", "Land surface temperature", "compute_land_surface_temperature", [r"land surface temp", r"surface temperature", r"\blst\b", r"heat island", r"\buhi\b", r"heat ?wave", r"\bheat\b"],
+    Tool("land_surface_temperature", "Land surface temperature", "compute_land_surface_temperature", [r"land surface temp", r"surface temperature", r"\blst\b", r"heat island", r"\buhi\b", r"heat ?wave", r"\bheat\b", r"\bhotter\b", r"how hot"],
          "Landsat land surface temperature, compared between the first and last year of the window, with hotspot area.", ["air temperature", "how hot people feel", "why it changed"],
          30, True, "2013-03-18", True, 3 * 365, interpret_lst, {"title": "Hotspots", "color": "#FF4136", "meaning": "pixels flagged as thermal hotspots"}),
     Tool("night_lights", "Night-time lights (VIIRS)", "compute_night_lights", [r"night[\s-]?time lights?", r"night[\s-]?lights?", r"\bviirs\b", r"lights? at night", r"light radiance"],
@@ -232,8 +234,6 @@ OUT_OF_SCOPE_HINTS = {
     "drought": "Drought and soil moisture are not in the chat yet (the drought index is being rebuilt, and soil-moisture data are too coarse for a city). The Crops tab has the drought tools.",
     "soil moisture": "Soil moisture is not in the chat yet: the data are coarser than most cities.",
     "crop": "Crop questions live in the Crops tab (suitability, field check).",
-    "pollution": "Air quality is not one of the chat's tools yet.",
-    "air quality": "Air quality is not one of the chat's tools yet.",
 }
 
 
@@ -246,6 +246,8 @@ def tool(tool_id: str) -> Tool:
 def check_window(tool_id: str, start: str, end: str, today: Optional[dt.date] = None) -> Optional[str]:
     """None if the window can be run by this tool, else why not (never silently changed)."""
     t = tool(tool_id)
+    if t.static:
+        return None
     today = today or dt.date.today()
     try:
         s, e = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
@@ -260,3 +262,9 @@ def check_window(tool_id: str, start: str, end: str, today: Optional[dt.date] = 
     if t.compares_two_years and (e - s).days < MIN_COMPARE_DAYS:
         return f"{t.label} compares the first and last year of the window, so it needs at least 2 years; {start} to {end} is {(e - s).days} days."
     return None
+
+
+# The Spectra-tab tools that fit a chat (a place, and a period or none) are defined in spectra_tools.py and added here. Imported last: that module needs the definitions above.
+from . import spectra_tools as _spectra_tools      # noqa: E402
+
+REGISTRY.update(_spectra_tools.TOOLS)
