@@ -48,3 +48,7 @@ One process-wide FIFO queue, concurrency 1 (`AGENT_EE_CONCURRENCY`), shared by a
 3. `getMapId` on the masked loss images; tile rendering over a city outline.
 4. Whether restricted-mode Earth Engine really tolerates concurrency 2.
 5. Validation of each tool against real reports; no accuracy may be claimed until then.
+
+## Look
+
+"Night pass": ink-blue ground, ivory text, champagne gold (the Vayu mark) used only for brand, primary actions and "running". Fraunces (display: headlines, tool names, the big numbers) with DM Sans (everything else); Instrument Serif was tried first and its 1 reads as a lowercase l. Glass only on the two surfaces that float over scrolling content (header, composer). The one memorable element is the opening globe (city lights coming on, a thin orbit and a satellite); all other motion answers an action, and everything stops under `prefers-reduced-motion`. The styles live in `frontend/src/components/AgentUi.jsx` (one stylesheet added to `<head>` once, classes prefixed `vg-`). The fonts come from the same Google Fonts link as the rest of the app and fall back to system faces offline.

@@ -369,3 +369,12 @@ def test_the_is_place_reading_applies_only_to_a_clause_that_names_a_tool():
 
 def test_a_tool_with_no_period_has_no_default_window():
     assert P.default_window("terrain", TODAY) == ("", "") and P.default_window("snow_cover", TODAY)[0] != ""
+
+
+def test_every_example_the_chat_offers_plans_to_the_tool_it_suggests():
+    want = ["deforestation", "night_lights", "land_surface_temperature", "snow_cover", "atmospheric_composition", "builtup_change", "flood_detection", "lulc"]
+    assert len(P.EXAMPLES) == len(want) == 8
+    for ex_text, tool in zip(P.EXAMPLES, want):
+        plan = P.plan(ex_text, TODAY)
+        assert plan.ok and plan.confidence == "high" and [s.tool for s in plan.steps] == [tool], (ex_text, plan.message, [s.tool for s in plan.steps])
+        assert all(not s.notes or s.dates_from in ("default", "none") for s in plan.steps)          # nothing the example says is refused or flagged

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, mount, flush, click, typeInto, route, text, q, qa, eq, ok, has, lacks, buttonWith, key } from './harness.jsx';
 import AgentChat, { AgentLauncher } from '../src/components/AgentChat.jsx';
 import AgentMapView from '../src/components/AgentMapView.jsx';
+import { iconFor, AGENT_CSS, AgentStyles, StepDot } from '../src/components/AgentUi.jsx';
 import * as AG from '../src/lib/agent.js';
 import FX from './fixtures/agent.json';
 
@@ -55,6 +56,66 @@ export function register() {
     eq(events, [{ type: 'start' }, { type: 'done' }]); eq(rest, 'data: {"type":"par');
     eq(AG.parseSse('').events, []);
     eq(AG.parseSse('data:{"a":1}\n\n').events, [{ a: 1 }]);
+  });
+
+  test('Agent chat: small details - Stop only while running, the notes toggle says Hide when open, the map button says it is working, saved results are labelled, big numbers get separators', async () => {
+    const bigger = FX.events_two.map((e) => {
+      const tweak = (r) => (r.index === 1 ? { ...r, from_cache: true, numbers: r.numbers.map((n, i) => (i === 0 ? { ...n, value: 12345.6 } : n)) } : r);
+      return { ...e, ...(e.result ? { result: tweak(e.result) } : {}), ...(e.results ? { results: e.results.map(tweak) } : {}) };
+    });
+    route('/agent/plan', FX.preview_two);
+    const s = stub({ runChunks: [sse(bigger)] });
+    const m = await open(); await ask(m, 'x');
+    ok(!q(m.container, '[data-stop]'), 'nothing to stop before the run starts'); await click(q(m.container, '[data-run]')); await flush(60);
+    ok(!q(m.container, '[data-stop]'), 'nothing to stop once the run is over');
+    const card = qa(m.container, '[data-result]')[1];
+    has(text(card), '(saved result)'); lacks(text(qa(m.container, '[data-result]')[0]), '(saved result)'); has(text(q(card, '[data-number]')), '12,345.6');
+    const tg = q(card, '[data-toggle-notes]'); has(text(tg), 'What this does not tell you'); await click(tg); has(text(q(card, '[data-toggle-notes]')), 'Hide'); lacks(text(q(card, '[data-toggle-notes]')), 'does not tell you');
+    await click(q(card, '[data-toggle-notes]')); has(text(q(card, '[data-toggle-notes]')), 'What this does not tell you');
+    const prev = globalThis.fetch; let release;
+    globalThis.fetch = async (u, init) => (String(u).includes('/agent/layer') ? new Promise((res) => { release = () => res({ ok: true, status: 200, json: async () => FX.layer, headers: { get: () => null } }); }) : prev(u, init));
+    const L = fakeLeaflet();
+    await click(q(card, '[data-open-map]')); has(text(q(card, '[data-open-map]')), 'Building map...'); ok(q(card, '[data-open-map]').disabled);
+    await act(async () => { release(); }); await flush(40); has(text(q(m.container, '[data-agent-map]')), 'Madurai');
+    L.restore(); globalThis.fetch = prev; s.restore();
+  });
+
+  test('Agent look: each suggestion gets the icon of what it measures', () => {
+    const want = { 'deforestation in Chennai since 2018': 'leaf', 'night lights in Jaipur between 2024 and 2025': 'moon', 'is Jaipur getting hotter over the last 5 years': 'thermo', 'how much snow is there in Manali': 'snow',
+      'air quality in Delhi last 90 days': 'wind', 'built-up change in Madurai from 2019 to 2024': 'building', 'flood extent in Kochi in August 2024': 'drop', 'what is the land cover of Pune': 'layers',
+      'burned area in Coorg': 'flame', 'vegetation change in Pune': 'leaf', 'how green is Jaipur': 'leaf', 'glacier cover in Sikkim': 'snow', 'ice cover in Leh': 'snow', 'NIGHT LIGHTS in Jaipur': 'moon', 'Is Jaipur getting HOTTER': 'thermo', 'how high is Shimla': 'mountain', 'ocean temperature near Goa': 'wave', 'ndwi trend in Pune': 'chart', 'something unrecognised': 'pin', '': 'pin' };
+    Object.entries(want).forEach(([t, icon]) => eq(iconFor(t), icon, t));
+    eq(iconFor(null), 'pin');
+  });
+
+  test('Agent look: the hero is decoration (hidden from screen readers) and gives way to the conversation', async () => {
+    route('/agent/tools', { examples: ['deforestation in Chennai since 2018'] });
+    route('/agent/plan', FX.preview_quick);
+    const s = stub({ runChunks: [sse(FX.events_quick)] });
+    const m = await open();
+    const globe = q(m.container, '[data-agent-globe]');
+    ok(globe && globe.getAttribute('aria-hidden') === 'true', 'the globe is decoration'); eq(qa(globe, '.vg-city').length, 16); eq(qa(globe, '.vg-ring').length, 2); eq(qa(globe, '.vg-ring i').length, 2); ok(q(globe, 'img').getAttribute('alt') === '');
+    await ask(m, 'deforestation in Chennai since 2018');
+    ok(!q(m.container, '[data-agent-globe]') && !q(m.container, '[data-agent-empty]'), 'the hero is gone once there is a conversation'); s.restore();
+  });
+
+  test('Agent look: the stylesheet is added to the page once, however many parts use it, and every motion has a reduced-motion switch-off', async () => {
+    const before = document.querySelectorAll('#vayu-agent-css').length;
+    const a = await mount(<><AgentStyles /><AgentStyles /></>); const b = await open();
+    eq(document.querySelectorAll('#vayu-agent-css').length, 1, 'one stylesheet'); ok(before <= 1);
+    const css = document.getElementById('vayu-agent-css').textContent;
+    ok(css === AGENT_CSS); has(css, '@media (prefers-reduced-motion:reduce)'); has(css, 'animation:none !important'); has(css, "'DM Sans'"); has(css, "'Fraunces'");
+    lacks(text(b.container), '.vg-root');                                                       // the CSS is not inside the chat's own text
+    ['vgSpin', 'vgShimmer', 'vgTwinkle', 'vgFade'].forEach((k) => has(css, `@keyframes ${k}`));
+    const rm = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'));
+    ['.vg *::before', '.vg *::after', '.vg-launch::before', '.vg-bg::before', 'transition:none'].forEach((k) => has(rm, k));
+    has(rm, '.vg-city{opacity:1 !important}');                                                   // with the animation off the city lights must still be visible
+  });
+
+  test('Agent look: the five step states each draw a different mark', async () => {
+    const marks = [];
+    for (const st of ['waiting', 'running', 'done', 'error', 'cancelled']) { const m = await mount(<StepDot state={st} />); marks.push(m.container.innerHTML); await m.unmount(); }
+    eq(new Set(marks).size, 5, 'all five differ'); ok(marks[1].includes('vg-spin') && !marks.filter((_, i) => i !== 1).some((h) => h.includes('vg-spin')), 'only the running mark turns');
   });
 
   test('Agent lib: an event is everything up to the blank line - several data lines are one event, and a comment inside the block does not spoil it', () => {
@@ -182,7 +243,7 @@ export function register() {
     let closed = 0;
     route('/agent/tools', { examples: ['example one in Pune', 'example two in Kochi'] });
     const m = await open({ onClose: () => { closed++; } });
-    ok(q(m.container, '[data-agent-empty]')); eq(text(q(m.container, '[data-agent-brand]')), 'VAYU'); has(text(m.container), 'AGENT');
+    ok(q(m.container, '[data-agent-empty]')); eq(text(q(m.container, '[data-agent-brand]')), 'VAYU'); has(text(m.container), 'Agent');
     has(text(m.container), 'example one in Pune'); has(text(m.container), 'No area to draw');
     eq(q(m.container, '[data-agent-back]').getAttribute('aria-label'), 'Back to terminal');
     await click(q(m.container, '[data-agent-back]')); eq(closed, 1);
@@ -200,7 +261,7 @@ export function register() {
     const s = stub({ runChunks: [sse(FX.events_two.slice(0, 3)), sse(FX.events_two.slice(3))] });
     const m = await open(); await ask(m, 'deforestation in Chennai and built-up change in Madurai');
     const plan = q(m.container, '[data-plan-card]');
-    has(text(plan), 'WHAT I UNDERSTOOD'); has(text(plan), 'Forest (tree cover) loss - Chennai'); has(text(plan), 'Built-up area change - Madurai'); has(text(plan), '2021-12-11 to 2026-12-10');
+    has(text(plan), 'What I understood'); const ps = qa(plan, '[data-plan-step]'); has(text(ps[0]), 'Forest (tree cover) loss'); has(text(ps[0]), 'Chennai'); has(text(ps[1]), 'Built-up area change'); has(text(ps[1]), 'Madurai'); has(text(plan), '2021-12-11 to 2026-12-10');
     has(text(plan), 'OpenStreetMap boundary'); has(text(plan), 'Chennai, India'); has(text(plan), 'about 480 km2'); has(text(plan), 'about 55 seconds'); has(text(plan), 'a guess, not a measurement'); has(text(plan), 'OpenStreetMap contributors');
     eq(s.to('/agent/run').length, 0, 'nothing runs before the go-ahead');
     eq(s.to('/agent/plan')[0].body, { text: 'deforestation in Chennai and built-up change in Madurai', choices: {} });
@@ -328,7 +389,7 @@ export function register() {
     has(text(q(m.container, '[data-plan-card]')), 'Large area: Earth Engine may sample it more coarsely'); has(text(q(m.container, '[data-plan-error]')), "Atlantis: I could not find a place called 'Atlantis'.");
     await click(q(m.container, '[data-run]')); await flush(60);
     const [a, b] = qa(m.container, '[data-result]'); eq([a.getAttribute('data-result'), b.getAttribute('data-result')], ['error', 'not_runnable']);
-    const red = (el) => /#e5484d|rgb\(229, 72, 77\)/.test(el.style.borderLeft); ok(red(a) && red(b), 'failures are marked in red'); ok(!red(q(m.container, '[data-step-state]'))); has(text(a), 'Failed'); has(text(b), 'Could not be run as asked'); has(text(b), 'needs at least 2 years'); has(text(b), 'Same analysis as step 1; not run again.');
+    const red = (el) => el.getAttribute('data-tone') === 'bad'; ok(red(a) && red(b), 'failures are marked in red'); has(text(a), 'Failed'); has(text(b), 'Could not be run as asked'); has(text(b), 'needs at least 2 years'); has(text(b), 'Same analysis as step 1; not run again.');
     eq(qa(m.container, '[data-step-state]').map((e) => e.getAttribute('data-step-state')), ['error', 'done']); s.restore();
   });
 
@@ -353,7 +414,7 @@ export function register() {
     const s = stub({ runChunks: [sse([...FX.events_two.slice(0, -1), stopped])] });
     const m = await open(); await ask(m, 'x'); await click(q(m.container, '[data-run]')); await flush(60);
     has(text(q(m.container, '[data-summary]')), '1 stopped before running'); ok(q(m.container, '[data-download-csv]'));
-    ok(q(m.container, '[data-result="ok"]').style.borderLeft.includes('var(--vayu-accent') , 'a result that applies is marked in the accent colour'); s.restore();
+    eq(q(m.container, '[data-result="ok"]').getAttribute('data-tone'), 'ok', 'a result that applies is marked green'); ok(qa(m.container, '[data-result]').every((el) => (el.getAttribute('data-result') === 'ok') === (el.getAttribute('data-tone') === 'ok'))); s.restore();
   });
 
   // ── downloads

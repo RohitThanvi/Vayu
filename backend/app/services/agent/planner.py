@@ -19,7 +19,8 @@ from . import registry as R
 
 MAX_STEPS = 6                       # ESTIMATE: keeps one request from queueing minutes of Earth Engine work
 MIN_YEAR = 1980
-EXAMPLES = ["deforestation in Chennai since 2018", "built-up change in Madurai from 2019 to 2024", "land surface temperature in Jaipur over the last 5 years", "flood extent in Kochi in August 2024"]
+EXAMPLES = ["deforestation in Chennai since 2018", "night lights in Jaipur between 2024 and 2025", "is Jaipur getting hotter over the last 5 years", "how much snow is there in Manali",
+            "air quality in Delhi last 90 days", "built-up change in Madurai from 2019 to 2024", "flood extent in Kochi in August 2024", "what is the land cover of Pune"]
 
 SPLIT_RE = re.compile(r"\s*(?:,|;|&|\band\b|\bthen\b|\bplus\b|\bas well as\b|\balong with\b|\balso\b)\s*", re.I)
 AVERAGE_RE = re.compile(r"\s*,?\s*\bon\s+(?:an\s+)?(?:average|avg)\b\s*,?", re.I)
