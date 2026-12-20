@@ -5,14 +5,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ESRI_HIGH_RES_URL, ESRI_ATTRIBUTION, attachEsriZoomGuard } from '../lib/esriZoomGuard';
 import { geometryBounds, periodText } from '../lib/agent';
-
-const mono = "'JetBrains Mono','Courier New',monospace";
+import { Icon } from './AgentUi';
 
 export default function AgentMapView({ layer, place, onBack }) {
   const divRef = useRef(null);
   const tileRef = useRef(null);
   const [opacity, setOpacity] = useState(0.85);
   const [problem, setProblem] = useState(null);
+  const [legendOpen, setLegendOpen] = useState(true);
 
   useEffect(() => {
     const L = window.L;
@@ -32,29 +32,31 @@ export default function AgentMapView({ layer, place, onBack }) {
 
   useEffect(() => { if (tileRef.current && tileRef.current.setOpacity) tileRef.current.setOpacity(opacity); }, [opacity]);
 
-  const chip = { background: 'rgba(13,17,23,0.92)', border: '1px solid #3a4250', borderRadius: 4, color: '#e4e7eb', fontFamily: mono, fontSize: 12.5 };
+  const items = layer.legend?.items || [];
   return (
-    <div data-agent-map role="dialog" aria-label={`Map: ${layer.title} in ${place}`} style={{ position: 'fixed', inset: 0, zIndex: 3200, background: '#0d1117' }}>
+    <div data-agent-map role="dialog" aria-label={`Map: ${layer.title} in ${place}`} className="vg-map" style={{ position: 'fixed', inset: 0, zIndex: 3200, background: '#0b0b0d' }}>
       <div ref={divRef} data-agent-map-canvas style={{ position: 'absolute', inset: 0 }} />
-      <button type="button" onClick={onBack} aria-label="Back to chat" style={{ ...chip, position: 'absolute', top: 12, left: 12, zIndex: 1000, padding: '9px 13px', cursor: 'pointer' }}>{'<- Back to chat'}</button>
-      <div style={{ ...chip, position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, padding: '8px 14px', maxWidth: '56vw', textAlign: 'center' }}>
-        <div data-agent-map-title style={{ color: '#fff' }}>{layer.title} - {place}</div>
-        <div style={{ color: '#9aa6b2', fontSize: 11 }}>{periodText(layer.start, layer.end)}</div>
+      <button type="button" onClick={onBack} aria-label="Back to chat" className="vg-mapbtn" style={{ top: 12, left: 12 }}><Icon name="left" size={16} />Back to chat</button>
+      <div className="vg-maptitle">
+        <div data-agent-map-title className="vg-t vg-serif">{layer.title} - {place}</div>
+        <div className="vg-p">{periodText(layer.start, layer.end)}</div>
       </div>
-      <div data-agent-map-legend style={{ ...chip, position: 'absolute', left: 12, bottom: 28, zIndex: 1000, padding: '9px 11px', maxWidth: 'min(320px, 80vw)' }}>
-        {(layer.legend?.items || []).map((it, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span style={{ width: 14, height: 14, background: it.color, border: '1px solid rgba(255,255,255,0.5)', flexShrink: 0 }} />
-            <span style={{ fontSize: 11.5 }}>{it.label}</span>
+      {legendOpen ? (
+        <div data-agent-map-legend className="vg-legend">
+          <div className="vg-legend-top"><span>Legend</span><button type="button" data-legend-close className="vg-legend-x" aria-label="Hide legend" onClick={() => setLegendOpen(false)}><Icon name="x" size={14} stroke={2} /></button></div>
+          {items.map((it, i) => (
+            <div key={i} className="vg-legend-row"><span className="vg-legend-sw" style={{ background: it.color }} /><span>{it.label}</span></div>
+          ))}
+          <div className="vg-legend-op">
+            <label htmlFor="agent-map-opacity">Opacity</label>
+            <input id="agent-map-opacity" type="range" min="0.1" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} aria-label="Layer opacity" />
           </div>
-        ))}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-          <label htmlFor="agent-map-opacity" style={{ fontSize: 11, color: '#9aa6b2' }}>Layer</label>
-          <input id="agent-map-opacity" type="range" min="0.1" max="1" step="0.05" value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} aria-label="Layer opacity" style={{ flex: 1 }} />
+          <div className="vg-legend-note">White outline: the boundary analysed. Satellite-derived; not field-checked.</div>
         </div>
-        <div style={{ fontSize: 10, color: '#7d8794', marginTop: 5 }}>White outline: the boundary analysed. Satellite-derived; not field-checked.</div>
-      </div>
-      {problem && <div role="alert" style={{ ...chip, position: 'absolute', top: '45%', left: '50%', transform: 'translateX(-50%)', padding: 14, zIndex: 1000 }}>{problem}</div>}
+      ) : (
+        <button type="button" data-legend-open className="vg-mapbtn" style={{ left: 12, bottom: 28 }} onClick={() => setLegendOpen(true)}>Legend</button>
+      )}
+      {problem && <div role="alert" className="vg-legend" style={{ top: '45%', left: '50%', bottom: 'auto', transform: 'translateX(-50%)' }}>{problem}</div>}
     </div>
   );
 }

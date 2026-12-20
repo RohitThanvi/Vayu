@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, mount, flush, click, typeInto, route, text, q, qa, eq, ok, has, lacks, buttonWith, key } from './harness.jsx';
 import AgentChat, { AgentLauncher } from '../src/components/AgentChat.jsx';
 import AgentMapView from '../src/components/AgentMapView.jsx';
-import { iconFor, AGENT_CSS, AgentStyles, StepDot } from '../src/components/AgentUi.jsx';
+import { iconFor, AGENT_CSS, AgentStyles, StepDot, Icon } from '../src/components/AgentUi.jsx';
 import * as AG from '../src/lib/agent.js';
 import FX from './fixtures/agent.json';
 
@@ -94,9 +94,11 @@ export function register() {
     const s = stub({ runChunks: [sse(FX.events_quick)] });
     const m = await open();
     const globe = q(m.container, '[data-agent-globe]');
-    ok(globe && globe.getAttribute('aria-hidden') === 'true', 'the globe is decoration'); eq(qa(globe, '.vg-city').length, 16); eq(qa(globe, '.vg-ring').length, 2); eq(qa(globe, '.vg-ring i').length, 2); ok(q(globe, 'img').getAttribute('alt') === '');
+    ok(globe && globe.getAttribute('aria-hidden') === 'true', 'the globe is decoration'); eq(qa(globe, '.vg-city').length, 0, 'the lights come from the real night-lights texture, not hand-placed dots'); ok(q(globe, '.vg-disc'), 'the sphere'); eq(qa(globe, '.vg-ring').length, 2); eq(qa(globe, '.vg-ring i').length, 2); ok(q(globe, 'img').getAttribute('alt') === '');
+    eq(q(m.container, '[data-agent-world]').getAttribute('data-empty'), 'true', 'the faint world shows behind the opening screen');
     await ask(m, 'deforestation in Chennai since 2018');
-    ok(!q(m.container, '[data-agent-globe]') && !q(m.container, '[data-agent-empty]'), 'the hero is gone once there is a conversation'); s.restore();
+    ok(!q(m.container, '[data-agent-globe]') && !q(m.container, '[data-agent-empty]'), 'the hero is gone once there is a conversation');
+    eq(q(m.container, '[data-agent-world]').getAttribute('data-empty'), 'false', 'and the world fades away'); s.restore();
   });
 
   test('Agent look: the stylesheet is added to the page once, however many parts use it, and every motion has a reduced-motion switch-off', async () => {
@@ -104,12 +106,12 @@ export function register() {
     const a = await mount(<><AgentStyles /><AgentStyles /></>); const b = await open();
     eq(document.querySelectorAll('#vayu-agent-css').length, 1, 'one stylesheet'); ok(before <= 1);
     const css = document.getElementById('vayu-agent-css').textContent;
-    ok(css === AGENT_CSS); has(css, '@media (prefers-reduced-motion:reduce)'); has(css, 'animation:none !important'); has(css, "'DM Sans'"); has(css, "'Fraunces'");
+    ok(css === AGENT_CSS); has(css, '@media (prefers-reduced-motion:reduce)'); has(css, 'animation:none !important'); has(css, "'DM Sans'"); has(css, "'Playfair Display'"); lacks(css, "'Fraunces'");
     lacks(text(b.container), '.vg-root');                                                       // the CSS is not inside the chat's own text
-    ['vgSpin', 'vgShimmer', 'vgTwinkle', 'vgFade'].forEach((k) => has(css, `@keyframes ${k}`));
+    ['vgSpin', 'vgShimmer', 'vgTex', 'vgFade'].forEach((k) => has(css, `@keyframes ${k}`));
     const rm = css.slice(css.indexOf('@media (prefers-reduced-motion:reduce)'));
     ['.vg *::before', '.vg *::after', '.vg-launch::before', '.vg-bg::before', 'transition:none'].forEach((k) => has(rm, k));
-    has(rm, '.vg-city{opacity:1 !important}');                                                   // with the animation off the city lights must still be visible
+    ok(!rm.includes('opacity:0'), 'with the animation off nothing is left invisible');            // the globe texture simply stops turning
   });
 
   test('Agent look: the five step states each draw a different mark', async () => {
@@ -465,5 +467,78 @@ export function register() {
     const prev = window.L; delete window.L;
     const m2 = await mount(<AgentMapView layer={FX.layer} place="Madurai" onBack={() => {}} />);
     has(text(q(m2.container, '[role=alert]')), 'map library did not load'); window.L = prev;
+  });
+
+  // ── the look taken from the demo video
+  test('Agent look (video): the serif is Playfair Display, loaded by the same font link as the rest of the app, with system serif fallbacks', async () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+    has(html, 'family=Playfair+Display:ital,wght@0,400..700;1,400..700'); has(html, 'family=DM+Sans');
+    const rule = AGENT_CSS.split('\n').find((l) => l.startsWith('.vg .vg-serif')); ok(rule, 'a serif rule');
+    ok(/'Playfair Display','Iowan Old Style','Palatino Linotype',Georgia,serif/.test(rule), 'with fallbacks, so offline it is still a serif'); has(rule, 'lining-nums');
+  });
+
+  test('Agent look (video): the header is the back button and the Vayu mark in a gold tile; the opening screen reads name, question, line, globe, examples', async () => {
+    route('/agent/tools', { examples: ['example one in Pune'] });
+    const m = await open();
+    ok(q(m.container, '[data-agent-back]') && q(m.container, '[data-agent-logo] img'), 'back button and logo tile'); eq(q(m.container, '[data-agent-logo] img').getAttribute('alt'), '');
+    const kids = qa(q(m.container, '[data-agent-empty]'), ':scope > *').map((e) => e.className.split(' ')[0]);
+    eq(kids, ['vg-name', 'vg-title', 'vg-lede', 'vg-globe', 'vg-suggest-grid']); eq(text(q(m.container, '[data-agent-brand]')), 'VAYU'); has(text(q(m.container, '.vg-name')), 'VAYU Agent');
+    eq(q(m.container, '.vg-title').tagName, 'H1');
+  });
+
+  test('Agent look (video): the send key and the legend close key have their own icons (not the fallback pin)', async () => {
+    const d = async (name) => { const m = await mount(<Icon name={name} />); const v = q(m.container, 'path').getAttribute('d'); await m.unmount(); return v; };
+    const fallback = await d('no-such-icon'); const send = await d('send'); const x = await d('x'); const up = await d('up');
+    ok(send !== fallback && x !== fallback && send !== up, 'send is a paper plane, not the old arrow');
+    const m = await open(); eq(q(m.container, '[data-send] path').getAttribute('d'), send);
+  });
+
+  test('Agent look (video): running steps sit in a "What I executed" card, numbered, with the stop pill inside the card', async () => {
+    route('/agent/plan', FX.preview_two);
+    const s = stub({ runChunks: [sse([FX.events_two[0], { type: 'step_start', index: 0, tool: 'deforestation', place: 'Chennai', position: 1, ee_queue_depth: 1 }])] });
+    const m = await open(); await ask(m, 'x'); await click(q(m.container, '[data-run]')); await flush(60);
+    const card = q(m.container, '[data-run-card]'); ok(card, 'the run card'); has(text(q(card, '.vg-h')), 'What I executed');
+    eq(qa(card, '[data-step-state]').length, 2); ok(q(card, '[data-stop]') && q(card, '[data-stop]').className.includes('pill'), 'the stop pill is inside the card'); has(text(q(card, '[data-stop]')), 'Stop after this step');
+    has(text(q(card, '[data-step-state="running"]')), 'Chennai: running now'); has(text(q(card, '[data-step-state="waiting"]')), ': waiting');
+    eq(text(q(card, '[data-step-state="waiting"] .vg-dot')), '2', 'a waiting step shows its number'); ok(q(card, '[data-step-state="running"] .vg-spin'), 'the running one turns'); s.restore();
+  });
+
+  test('Agent look (video): only a waiting step shows its number; running, done, failed and stopped keep their own marks', async () => {
+    const t = async (state, n) => { const m = await mount(<StepDot state={state} n={n} />); const v = text(m.container); await m.unmount(); return v; };
+    eq(await t('waiting', 3), '3'); eq(await t('waiting'), ''); for (const st of ['running', 'done', 'error', 'cancelled']) eq(await t(st, 3), '', `${st} has no number`);
+  });
+
+  test('Agent look (video): a finished result is a paper sheet - tone, status pill, headline, one row per number and an Open map pill', async () => {
+    route('/agent/plan', FX.preview_quick);
+    const s = stub({ runChunks: [sse(FX.events_quick)] }); const m = await open(); await ask(m, 'x'); await flush(60);
+    const sheet = q(m.container, '[data-result="ok"]'); ok(sheet, 'a result sheet'); eq(sheet.getAttribute('data-tone'), 'ok'); eq(text(q(sheet, '.vg-pill')), 'Result');
+    ok(text(q(sheet, '[data-headline]')).length > 10, 'a headline'); const rows = qa(sheet, '.vg-stat'); ok(rows.length >= 1, 'rows');
+    rows.forEach((r) => { ok(q(r, '.vg-stat-l') && q(r, '[data-number]'), 'a label and a value in every row'); }); s.restore();
+  });
+
+  test('Agent look (video): the plan\'s Run, Stop, Open map and the downloads are pills, and the plan states its time as a guess', async () => {
+    route('/agent/plan', FX.preview_two);
+    const s = stub({ runChunks: [sse(FX.events_two)] }); const m = await open(); await ask(m, 'x');
+    ok(q(m.container, '[data-run]').className.includes('pill'), 'Run is a pill'); const plan = text(q(m.container, '[data-plan-card]')); has(plan, 'a guess, not a measurement'); eq(plan.split('about 55 seconds').length - 1, 1, 'the time is said once, not twice'); lacks(plan, 'Estimated ?');
+    await click(q(m.container, '[data-run]')); await flush(60);
+    ['[data-download-csv]', '[data-download-geojson]'].forEach((k) => ok(q(m.container, k).className.includes('pill'), `${k} is a pill`)); s.restore();
+  });
+
+  test('Agent map view (video): the legend is a card with an Opacity slider that can be closed and reopened; closing it does not rebuild the map', async () => {
+    const L = fakeLeaflet();
+    const m = await mount(<AgentMapView layer={FX.layer} place="Madurai" onBack={() => {}} />);
+    const legend = () => q(m.container, '[data-agent-map-legend]'); ok(legend(), 'open at first'); has(text(legend()), 'Legend'); has(text(legend()), 'Opacity'); has(text(legend()), 'not field-checked'); ok(q(legend(), 'input[type=range]'));
+    ok(!q(m.container, '[data-legend-open]'), 'no reopen key while it is open'); const builds = L.log.filter((e) => e[0] === 'map').length;
+    await click(q(m.container, '[data-legend-close]')); ok(!legend(), 'closed'); ok(q(m.container, '[data-legend-open]'), 'a key to bring it back');
+    ok(q(m.container, '[data-agent-map-title]'), 'the title chip stays'); await click(q(m.container, '[data-legend-open]')); ok(legend(), 'reopened'); has(text(legend()), 'pixels that became built-up');
+    eq(L.log.filter((e) => e[0] === 'map').length, builds, 'the map was not rebuilt'); L.restore();
+  });
+
+  test('Agent chat: the opening screen is not scrolled to the bottom (its top stays visible); a conversation scrolls to its newest message', async () => {
+    route('/agent/tools', { examples: ['a', 'b', 'c', 'd'] }); route('/agent/plan', FX.preview_quick);
+    const calls = []; const proto = window.HTMLElement.prototype; const prev = proto.scrollIntoView; proto.scrollIntoView = function () { calls.push(this); };
+    const s = stub({ runChunks: [sse(FX.events_quick)] });
+    const m = await open(); await flush(10); eq(calls.length, 0, 'no scrolling while empty');
+    await ask(m, 'deforestation in Chennai since 2018'); await flush(40); ok(calls.length >= 1, 'scrolls once there is something to follow'); s.restore(); proto.scrollIntoView = prev;
   });
 }

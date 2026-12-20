@@ -46,6 +46,14 @@ function AgentBubble({ children }) {
   );
 }
 
+// the time sentence; when one of the server's own reasons already gives the time, only the caveat is added (so the time is not said twice)
+function timeLine(p) {
+  const n = p.estimate?.seconds_estimate;
+  if (n == null) return 'How long this will take is not known.';
+  if ((p.confirmation_reasons || []).some((r) => String(r).includes(`about ${n} seconds`))) return 'That time is a guess, not a measurement.';
+  return `This may take about ${n} seconds (a guess, not a measurement).`;
+}
+
 function PlanCard({ msg, onRun, onDismiss, onChoose }) {
   const p = msg.preview;
   const steps = p.plan?.steps || [];
@@ -80,10 +88,10 @@ function PlanCard({ msg, onRun, onDismiss, onChoose }) {
       ))}
       {Object.entries(p.area_errors || {}).map(([place, why]) => <div key={place} data-plan-error className="vg-warn" style={{ fontSize: 13.5, marginTop: 12 }}>{place}: {why}</div>)}
       {(p.confirmation_reasons || []).length > 0 && <ul data-plan-reasons className="vg-reasons">{p.confirmation_reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
-      <div className="vg-fine">Estimated {p.estimate?.seconds_estimate ?? '?'} s (a guess, not a measurement). {p.attribution}</div>
+      <div className="vg-fine">{timeLine(p)} {p.attribution}</div>
       {msg.awaiting && (
         <div className="vg-btnrow">
-          <button type="button" data-run className="vg-btn gold" onClick={() => onRun(msg)}><Icon name="play" size={15} stroke={0} style={{ fill: 'currentColor' }} />Run</button>
+          <button type="button" data-run className="vg-btn pill" onClick={() => onRun(msg)}><Icon name="play" size={15} stroke={0} style={{ fill: 'currentColor' }} />Run</button>
           <button type="button" data-dismiss className="vg-btn ghost" onClick={() => onDismiss(msg)}>Cancel</button>
         </div>
       )}
@@ -114,7 +122,7 @@ function ResultCard({ r, runId, onMap, mapError, mapBusy }) {
         </div>
       )}
       <div className="vg-actions">
-        {r.layer?.available && <button type="button" data-open-map className="vg-btn outline" onClick={() => onMap(r)} disabled={mapBusy}><Icon name="map" size={16} />{mapBusy ? 'Building map...' : 'Open map'}</button>}
+        {r.layer?.available && <button type="button" data-open-map className="vg-btn pill" onClick={() => onMap(r)} disabled={mapBusy}><Icon name="map" size={16} />{mapBusy ? 'Building map...' : 'Open map'}</button>}
         {(r.caveats?.length > 0 || r.cannot_claim?.length > 0) && <button type="button" data-toggle-notes className="vg-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'What this does not tell you'}<Icon name="down" size={15} /></button>}
         {mapError && <span role="alert" className="vg-warn" style={{ fontSize: 13 }}>{mapError}</span>}
       </div>
@@ -136,26 +144,29 @@ function RunBlock({ msg, onStop, onMap, mapState }) {
   return (
     <div data-run-block>
       {run.status === 'refused' && <div role="alert" className="vg-warn vg-msg" style={{ fontSize: 14.5, margin: '8px 0' }}>{run.message}</div>}
-      <div className="vg-steps">
-        {run.steps.map((s, i) => (
-          <div key={i} data-step-state={s.state} className="vg-step">
-            <span className="vg-dot"><StepDot state={s.state} /></span>
-            <span>
-              <span>{s.label} - {s.place}</span>
-              <span className="vg-st">: {STATE_WORDS[s.state]}{s.state === 'running' && s.queueDepth > 1 ? ` (${s.queueDepth - 1} ahead in the queue)` : ''}</span>
-            </span>
-          </div>
-        ))}
+      <div data-run-card className="vg-runcard vg-msg">
+        <div className="vg-h vg-serif">What I executed</div>
+        <div className="vg-steps">
+          {run.steps.map((s, i) => (
+            <div key={i} data-step-state={s.state} className="vg-step">
+              <span className="vg-dot"><StepDot state={s.state} n={i + 1} /></span>
+              <span>
+                <span className="vg-sl">{s.label}</span><span className="vg-sr"> - </span>
+                <span className="vg-st" style={{ display: 'block' }}>{s.place}: {STATE_WORDS[s.state]}{s.state === 'running' && s.queueDepth > 1 ? ` (${s.queueDepth - 1} ahead in the queue)` : ''}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+        {(run.status === 'running' || run.status === 'starting') && <div className="vg-btnrow" style={{ marginTop: 10 }}><button type="button" data-stop className="vg-btn pill" onClick={() => onStop(msg)}>Stop after this step</button></div>}
       </div>
-      {(run.status === 'running' || run.status === 'starting') && <button type="button" data-stop className="vg-btn ghost" onClick={() => onStop(msg)}><Icon name="stop" size={13} stroke={0} style={{ fill: 'currentColor' }} />Stop after this step</button>}
       {results.map((r) => <ResultCard key={r.index} r={r} runId={run.runId} onMap={(res) => onMap(msg, res)} mapBusy={mapState.busy === `${run.runId}:${r.index}`} mapError={mapState.errors[`${run.runId}:${r.index}`]} />)}
       {finished && run.summary && (
         <div data-summary className="vg-summary vg-msg">
           <div className="vg-sum vg-serif">{run.summary.text.split('\n')[0]}</div>
           <div className="vg-fine">{run.summary.footer}</div>
           <div className="vg-btnrow" style={{ marginTop: 14 }}>
-            <button type="button" data-download-csv className="vg-btn ghost" onClick={() => downloadText(safeFilename(`vayu-${results.map((r) => r.place).filter((v, i, a) => a.indexOf(v) === i).join('-')}`, 'csv'), 'text/csv;charset=utf-8', resultsToCsv(results))}><Icon name="download" size={16} />Download numbers (CSV)</button>
-            <button type="button" data-download-geojson className="vg-btn ghost" onClick={() => downloadText(safeFilename('vayu-boundaries', 'geojson'), 'application/geo+json', JSON.stringify(areasToGeoJSON(msg.areas), null, 1))}><Icon name="download" size={16} />Download boundaries (GeoJSON)</button>
+            <button type="button" data-download-csv className="vg-btn pill" onClick={() => downloadText(safeFilename(`vayu-${results.map((r) => r.place).filter((v, i, a) => a.indexOf(v) === i).join('-')}`, 'csv'), 'text/csv;charset=utf-8', resultsToCsv(results))}><Icon name="download" size={16} />Download numbers (CSV)</button>
+            <button type="button" data-download-geojson className="vg-btn pill" onClick={() => downloadText(safeFilename('vayu-boundaries', 'geojson'), 'application/geo+json', JSON.stringify(areasToGeoJSON(msg.areas), null, 1))}><Icon name="download" size={16} />Download boundaries (GeoJSON)</button>
           </div>
         </div>
       )}
@@ -180,7 +191,7 @@ export default function AgentChat({ apiUrl, onClose }) {
     return () => { alive = false; };
   }, [base]);
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [messages]);
+  useEffect(() => { if (messages.length) endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [messages]);   // not on the opening screen: it must stay at its top
 
   const add = (m) => setMessages((ms) => [...ms, { id: mid(), ...m }]);
   const patch = (id, f) => setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, ...(typeof f === 'function' ? f(m) : f) } : m)));
@@ -262,21 +273,20 @@ export default function AgentChat({ apiUrl, onClose }) {
   return (
     <div data-agent-chat role="dialog" aria-label="Vayu agent" className="vg vg-root">
       <AgentStyles />
-      <div className="vg-bg" aria-hidden="true"><div className="vg-grid" /><div className="vg-grain" /></div>
+      <div className="vg-bg" aria-hidden="true"><div className="vg-world" data-agent-world data-empty={empty ? 'true' : 'false'} /><div className="vg-grain" /></div>
       <header className="vg-head">
         <button type="button" onClick={onClose} aria-label="Back to terminal" data-agent-back className="vg-back"><Icon name="left" size={16} />Terminal</button>
-        <div className="vg-brand">
-          <img src="/logo.png" alt="" width="30" height="30" />
-          <div><div data-agent-brand className="vg-wordmark vg-serif">VAYU</div><div className="vg-sub vg-serif">Agent</div></div>
-        </div>
+        <div className="vg-logo-tile" data-agent-logo><img src="/logo.png" alt="" width="26" height="26" /></div>
+        <span className="vg-head-gap" aria-hidden="true" />
       </header>
       <div className="vg-scroll">
         <div className="vg-col">
           {empty && (
             <div data-agent-empty className="vg-hero">
-              <Hero />
-              <h1 className="vg-title vg-serif" style={{ margin: '22px auto 0' }}>What would you like to know?</h1>
+              <div className="vg-name vg-serif"><span data-agent-brand>VAYU</span> <em>Agent</em></div>
+              <h1 className="vg-title vg-serif">What would you like to know?</h1>
               <p className="vg-lede">Name a place and what to measure. I choose the tools, run them one after another, and show the results here. No area to draw.</p>
+              <Hero />
               <div className="vg-suggest-grid">{examples.map((ex) => <Suggest key={ex} onClick={() => ask(ex)}>{ex}</Suggest>)}</div>
             </div>
           )}
@@ -297,7 +307,7 @@ export default function AgentChat({ apiUrl, onClose }) {
       <div className="vg-dock">
         <div className="vg-composer">
           <textarea value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} rows={1} maxLength={600} aria-label="Ask Vayu" placeholder="Ask about any place..." />
-          <button type="button" data-send className="vg-send" onClick={() => ask(input)} disabled={cannotSend} aria-label="Send"><Icon name="up" size={20} stroke={2.2} /></button>
+          <button type="button" data-send className="vg-send" onClick={() => ask(input)} disabled={cannotSend} aria-label="Send"><Icon name="send" size={21} stroke={2} /></button>
         </div>
         <div className="vg-legal">Results are satellite-derived estimates, not field-checked. Boundaries (c) OpenStreetMap contributors.</div>
       </div>
