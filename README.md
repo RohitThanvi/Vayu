@@ -65,6 +65,7 @@ There are no user accounts in the live build: the tier is a client-side choice (
 **Tab: Analyze**
 
 1. **Spatial definition** — draw an arbitrary GeoJSON Polygon/MultiPolygon AOI on the interactive canvas, or search a place by name.
+   - **My location (GPS)** — the target button left of the search box asks the device for its position, marks it (dot plus a circle for the reported accuracy, a 95 % confidence radius per the Geolocation spec) and zooms to it, so a small plot that is not in the search results can be found. It needs a secure (https) page and the browser's location permission. It marks a point only: it does not create an analysis area (a GPS fix is not a field boundary), so draw the plot with the polygon or rectangle tool. A rough fix (over 100 m, an ESTIMATE threshold) is labelled as rough. Checked with mock-tested unit tests and in desktop and phone-size Chromium with a simulated position; **not yet tried on a real phone GPS**.
 2. **Natural-language translation** — free-text analytical queries (e.g. *"Show vegetation loss in this area from 2020-01-01 to 2024-01-01"*) are parsed by an LLM-orchestrated pipeline into a discrete metric and time window.
 3. **Computation** — Google Earth Engine executes the corresponding raster analysis; results return as structured metrics plus a rendered map layer.
 4. **Toggleable satellite basemap layers**, independent of the query pipeline: true color, NDVI, SAR, thermal/IR.

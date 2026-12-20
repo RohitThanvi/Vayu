@@ -36,6 +36,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { usePersistentSize } from './hooks/usePersistentSize';
 import ImageLabPanel from './components/ImageLabPanel';
 import AgentChat, { AgentLauncher } from './components/AgentChat';
+import MyLocationButton from './components/MyLocationButton';
 import ResizeHandle from './components/ResizeHandle';
 import { filterString } from './lib/imageLab';
 import { useSatelliteTracker } from './hooks/useSatelliteTracker';
@@ -1172,7 +1173,9 @@ function PlaceSearchBar({ mapRef, drawGroupRef, aoiBoundsRef, onAreaDrawn, isMob
       position: 'absolute', top: isMobile ? 54 : 58, left: '50%', transform: 'translateX(-50%)',
       zIndex: 1000, width: isMobile ? '88%' : 380, maxWidth: '92vw',
     }}>
-      <div style={{ position: 'relative' }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+      <MyLocationButton mapRef={mapRef} />
+      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
         <input
           value={query}
           onChange={e => { setQuery(e.target.value); setFallbackWarning(null); }}
@@ -1225,6 +1228,7 @@ function PlaceSearchBar({ mapRef, drawGroupRef, aoiBoundsRef, onAreaDrawn, isMob
             ⚠ {fallbackWarning}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
