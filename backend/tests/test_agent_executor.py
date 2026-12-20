@@ -621,3 +621,13 @@ def test_a_planned_run_still_has_no_message_when_a_place_works():
     from app.api import agent_endpoints as ae
     out = asyncio.run(ae.build_preview("deforestation in Chennai", {}, "c1", today=TODAY, resolve=make_resolver(AREAS), llm=None))
     assert out["ok"] is True and out["message"] is None
+
+
+def test_a_substituted_boundary_needs_the_person_to_confirm_and_the_reason_names_both():
+    from app.api import agent_endpoints as ae
+    a = area("Chennai")
+    a.substituted_for = "Chennai, Tamil Nadu, India (about 15,698 km2)"
+    out = asyncio.run(ae.build_preview("deforestation in Chennai", {}, "c1", today=TODAY, resolve=make_resolver({"Chennai": a}), llm=None))
+    assert out["ok"] and out["needs_confirmation"] and any("first matched Chennai, Tamil Nadu, India (about 15,698 km2)" in r and "over the size limit" in r for r in out["confirmation_reasons"])
+    plain = asyncio.run(ae.build_preview("deforestation in Chennai", {}, "c1", today=TODAY, resolve=make_resolver(AREAS), llm=None))
+    assert not any("first matched" in r for r in plain["confirmation_reasons"])

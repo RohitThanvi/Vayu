@@ -371,3 +371,46 @@ def test_a_good_reply_logs_nothing(monkeypatch, caplog):
     with caplog.at_level("WARNING", logger=A.logger.name):
         run(A.nominatim_fetch({"q": "x"}))
     assert caplog.text == ""
+
+
+# ------------------------------------------------------------------------------------------------ a first match that is too large (the real "Pune" case: the district-sized boundary comes first)
+def test_a_too_large_first_match_is_replaced_by_a_smaller_boundary_with_the_same_name_and_says_so():
+    f = Fake(default=[cand("Puneland", "Maharashtra", square(73.0, 18.0, 1.4), osm="relation/1"), cand("Puneland", "Maharashtra", square(73.8, 18.5, 0.2), osm="relation/2")])
+    a = run(A.resolve_place("Puneland", fetch=f))
+    assert a.osm_ref == "relation/2" and a.area_km2 < A.MAX_AREA_KM2 and a.source == "osm_boundary"
+    assert a.substituted_for and "relation" not in a.substituted_for and "Puneland, Maharashtra, India (about" in a.substituted_for
+    assert any("first match" in n and "limit" in n and "Check it is the place you meant" in n for n in a.notes)
+
+
+def test_a_smaller_match_with_a_different_name_is_suggested_not_used():
+    f = Fake(default=[cand("Bigcity", "Maharashtra", square(73.0, 18.0, 1.4), osm="relation/1"), cand("Bigcity Municipal Corporation", "Maharashtra", square(73.8, 18.5, 0.2), osm="relation/2")])
+    with pytest.raises(A.AreaTooLarge) as e:
+        run(A.resolve_place("Bigcity", fetch=f))
+    m = str(e.value)
+    assert "Bigcity covers about" in m and "The match was 'Bigcity, Maharashtra, India'" in m and "Smaller matches in the same results: Bigcity Municipal Corporation (about" in m
+
+
+def test_only_real_polygons_inside_the_limit_and_of_boundary_kind_are_suggested():
+    big2 = square(70.0, 20.0, 1.5)
+    f = Fake(default=[cand("Bigplace", "Gujarat", square(73.0, 18.0, 1.4), osm="relation/1"),
+                      cand("Bigplace Point", "Gujarat", None, osm="node/5"),                                    # no polygon
+                      cand("Bigplace Region", "Gujarat", big2, osm="relation/3"),                               # also over the limit
+                      cand("Bigplace Mall", "Gujarat", square(73.5, 18.2, 0.01), category="shop", ptype="mall", osm="way/4"),   # not a boundary or place
+                      cand("Bigplace Town", "Gujarat", square(73.5, 18.2, 0.05), osm="relation/6")])
+    with pytest.raises(A.AreaTooLarge) as e:
+        run(A.resolve_place("Bigplace", fetch=f))
+    m = str(e.value)
+    assert "Bigplace Town (about" in m and "Bigplace Point" not in m and "Bigplace Region" not in m and "Bigplace Mall" not in m
+
+
+def test_with_no_smaller_match_the_message_says_what_matched_and_suggests_nothing():
+    f = Fake(default=[cand("Bigland", "Rajasthan", square(70, 24, 3.0))])
+    with pytest.raises(A.AreaTooLarge) as e:
+        run(A.resolve_place("Bigland", fetch=f))
+    assert "The match was 'Bigland, Rajasthan, India'" in str(e.value) and "Smaller matches" not in str(e.value) and "Name a smaller area" in str(e.value)
+
+
+def test_a_substituted_boundary_is_cached_like_any_other_and_not_looked_up_again():
+    f = Fake(default=[cand("Puneland", "Maharashtra", square(73.0, 18.0, 1.4), osm="relation/1"), cand("Puneland", "Maharashtra", square(73.8, 18.5, 0.2), osm="relation/2")])
+    a, b = run(A.resolve_place("Puneland", fetch=f)), run(A.resolve_place("Puneland", fetch=f))
+    assert a is b and len(f.calls) == 1

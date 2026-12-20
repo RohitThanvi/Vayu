@@ -78,6 +78,7 @@ class Area:
     notes: List[str] = field(default_factory=list)
     attribution: str = ATTRIBUTION
     large: bool = False
+    substituted_for: Optional[str] = None     # set when the first match was over the size limit and another boundary with the same name was used
 
     def public(self, with_geometry: bool = True) -> Dict[str, Any]:
         d = asdict(self)
@@ -194,6 +195,42 @@ def prepare_geometry(geom: Dict[str, Any]) -> Dict[str, Any]:
     raise AreaError("The boundary is too detailed to simplify safely. Name a smaller area.")
 
 
+def _polygon_km2(c: Dict[str, Any]) -> Optional[float]:
+    gj = c.get("geojson") or {}
+    if gj.get("type") in ("Polygon", "MultiPolygon") and geo.is_valid_lonlat(gj):
+        return geo.geometry_area_km2(gj)
+    return None
+
+
+def _smaller_matches(cands: List[Dict[str, Any]], chosen: Dict[str, Any]) -> List[Any]:
+    """Other boundary/place matches in the SAME Nominatim reply that have a real polygon and fit the size limit, in Nominatim's own order. Nothing is searched for or invented."""
+    out, seen = [], {_osm_ref(chosen)}
+    for c in cands:
+        if not isinstance(c, dict) or c.get("category") not in BOUNDARY_CATEGORIES:
+            continue
+        ref = _osm_ref(c)
+        if ref in seen:
+            continue
+        seen.add(ref)
+        a = _polygon_km2(c)
+        if a is not None and 0 < a <= MAX_AREA_KM2:
+            out.append((c, a))
+    return out
+
+
+def _too_large_message(big: "AreaTooLarge", chosen: Dict[str, Any], smaller: List[Any]) -> str:
+    msg = f"{big} The match was '{chosen.get('display_name')}'."
+    names, seen = [], set()
+    for c, a in smaller:
+        n = (c.get("display_name") or "").split(",")[0].strip()
+        if n and n.lower() not in seen:
+            seen.add(n.lower())
+            names.append(f"{n} (about {a:,.0f} km2)")
+    if names:
+        msg += " Smaller matches in the same results: " + "; ".join(names[:3]) + "."
+    return msg
+
+
 def _build_area(query: str, chosen: Dict[str, Any], alternatives: List[Dict[str, Any]], ambiguous: bool) -> Area:
     gj = chosen.get("geojson") or {}
     name = (chosen.get("name") or (chosen.get("display_name") or query).split(",")[0]).strip()
@@ -258,7 +295,19 @@ async def resolve_place(query: str, *, fetch: Optional[FetchFn] = None, country:
             break
     if not picked["chosen"]:
         raise PlaceNotFound(f"I could not find a place called '{query}'. Try adding the state, for example '{query}, Tamil Nadu'.")
-    area = _build_area(query, picked["chosen"], picked["alternatives"], picked["ambiguous"] and not qualifier)
+    chosen = picked["chosen"]
+    try:
+        area = _build_area(query, chosen, picked["alternatives"], picked["ambiguous"] and not qualifier)
+    except AreaTooLarge as big:
+        smaller = _smaller_matches(cands, chosen)
+        head = _head(chosen.get("display_name", ""))
+        same = [c for c, _ in smaller if _head(c.get("display_name", "")) == head]       # only a boundary with the SAME name is swapped in automatically; others are suggested, not used
+        if not same:
+            raise AreaTooLarge(_too_large_message(big, chosen, smaller)) from big
+        first = f"{chosen.get('display_name')} (about {_polygon_km2(chosen):,.0f} km2)"
+        area = _build_area(query, same[0], [], False)
+        area.substituted_for = first
+        area.notes.append(f"The first match, {first}, is above the {MAX_AREA_KM2:,.0f} km2 limit, so another boundary with the same name was used. Check it is the place you meant.")
     if country and used_country is None:
         area.notes.append("Found outside the default country; check it is the place you meant.")
     _CACHE[key] = (now(), area)

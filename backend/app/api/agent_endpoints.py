@@ -65,6 +65,8 @@ def confirmation_reasons(plan: pl.Plan, areas: Dict[str, area_mod.Area], area_er
             why.append(f"“{place}” matches more than one place; I chose {a.display_name}.")
         if a.source != "osm_boundary":
             why.append(f"OpenStreetMap has no boundary for “{place}”; a small circle would be used instead.")
+        if a.substituted_for:
+            why.append(f"“{place}” first matched {a.substituted_for}, which is over the size limit; I used {a.display_name} instead.")
         if a.large:
             why.append(f"{place} is a large area ({a.area_km2:,.0f} km2), so results may be coarser.")
     if area_errors:
