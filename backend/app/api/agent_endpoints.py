@@ -86,13 +86,14 @@ async def build_preview(text: str, choices: Dict[str, str], client: str, *, toda
             areas[step.place] = await resolve(step.place, qualifier=choices.get(step.place))
         except area_mod.AreaError as e:
             errors[step.place] = str(e)
+            logger.warning("agent could not use place %r: %s: %s", step.place, type(e).__name__, e)
     runnable = [s for s in plan.steps if s.place in areas]
     est = ex.estimate(runnable)
     reasons = confirmation_reasons(plan, areas, errors, est)
     stored = PLANS.put(client, runnable, areas) if runnable else None
     return {"ok": bool(runnable), "plan_id": stored.plan_id if stored else None, "plan": plan.public(), "areas": {p: a.public(with_geometry=True) for p, a in areas.items()}, "area_errors": errors,
             "estimate": est, "needs_confirmation": bool(reasons), "confirmation_reasons": reasons,
-            "message": None if runnable else "None of the places could be used.", "attribution": area_mod.ATTRIBUTION}
+            "message": None if runnable else "\n".join(["None of the places could be used."] + [f"{p}: {why}" for p, why in errors.items()]), "attribution": area_mod.ATTRIBUTION}
 
 
 @router.get("/tools", summary="What the agent can do")

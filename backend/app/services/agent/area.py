@@ -14,6 +14,7 @@ Nothing is invented: a boundary polygon is only ever what OpenStreetMap returned
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 import time
@@ -23,6 +24,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 import httpx
 
 from . import geo
+
+logger = logging.getLogger(__name__)
 
 NOMINATIM_BASE_URL = os.getenv("NOMINATIM_BASE_URL", "https://nominatim.openstreetmap.org").rstrip("/")
 USER_AGENT = "VAYU-Agent/1.0 (+https://github.com/RohitThanvi/Vayu)"
@@ -117,9 +120,12 @@ async def nominatim_fetch(params: Dict[str, Any]) -> List[Dict[str, Any]]:
             async with httpx.AsyncClient(timeout=12, headers={"User-Agent": USER_AGENT}) as client:
                 resp = await client.get(f"{NOMINATIM_BASE_URL}/search", params=params)
         except Exception as e:
+            logger.warning("place-name service unreachable (%s): %s", NOMINATIM_BASE_URL, type(e).__name__)
             raise GeocoderUnavailable("The place-name service could not be reached.") from e
         finally:
             _last_request = time.monotonic()
+    if resp.status_code >= 400:
+        logger.warning("place-name service answered HTTP %s (%s): %s", resp.status_code, NOMINATIM_BASE_URL, str(getattr(resp, "text", "") or "")[:160].replace("\n", " "))
     if resp.status_code in (403, 429):
         raise GeocoderUnavailable("The place-name service is busy (too many requests). Try again in a minute.")
     if resp.status_code >= 400:

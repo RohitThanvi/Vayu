@@ -486,7 +486,7 @@ def test_a_place_that_cannot_be_used_is_reported_and_the_rest_still_planned():
     assert out["ok"] and list(out["areas"]) == ["Chennai"] and "Atlantis" in out["area_errors"] and any("could not be used" in r for r in out["confirmation_reasons"])
     assert [s.tool for s in ae.PLANS.get(out["plan_id"], "c1").steps] == ["deforestation"]
     none = asyncio.run(ae.build_preview("deforestation in Atlantis", {}, "c1", today=TODAY, resolve=make_resolver({}, {"Atlantis": am.AreaTooLarge("too big")}), llm=None))
-    assert none["ok"] is False and none["plan_id"] is None and none["message"] == "None of the places could be used."
+    assert none["ok"] is False and none["plan_id"] is None and none["message"] == "None of the places could be used.\nAtlantis: too big"
 
 
 def test_each_place_is_looked_up_once_however_many_steps_use_it():
@@ -603,3 +603,21 @@ def test_the_event_stream_sends_keepalives_while_a_slow_step_runs(monkeypatch):
         return [x async for x in ae._sse(slow())]
     out = asyncio.run(collect_sse())
     assert out[-1] == 'data: {"type": "done"}\n\n' and out.count(": keepalive\n\n") >= 2
+
+
+def test_when_no_place_can_be_used_the_message_gives_each_places_own_reason(caplog):
+    from app.api import agent_endpoints as ae
+    from app.services.agent import area as am
+    resolver = make_resolver({}, {"Chennai": am.GeocoderUnavailable("The place-name service is busy (too many requests). Try again in a minute."), "Madurai": am.AreaTooLarge("Madurai covers about 9,000 km2, more than the 5,000 km2 limit.")})
+    with caplog.at_level("WARNING", logger=ae.logger.name):
+        out = asyncio.run(ae.build_preview("deforestation in Chennai and built-up change in Madurai", {}, "c1", today=TODAY, resolve=resolver, llm=None))
+    assert out["ok"] is False
+    lines = out["message"].split("\n")
+    assert lines[0] == "None of the places could be used." and "Chennai: The place-name service is busy" in lines[1] and "Madurai: Madurai covers about 9,000 km2" in lines[2] and len(lines) == 3
+    assert "GeocoderUnavailable" in caplog.text and "AreaTooLarge" in caplog.text and "Chennai" in caplog.text
+
+
+def test_a_planned_run_still_has_no_message_when_a_place_works():
+    from app.api import agent_endpoints as ae
+    out = asyncio.run(ae.build_preview("deforestation in Chennai", {}, "c1", today=TODAY, resolve=make_resolver(AREAS), llm=None))
+    assert out["ok"] is True and out["message"] is None

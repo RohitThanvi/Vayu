@@ -342,3 +342,32 @@ def test_the_shipped_defaults_respect_the_policy_and_the_limits_are_sane():
     import importlib
     importlib.reload(A)
     assert A.MIN_REQUEST_INTERVAL_S >= 1.0 and A.MAX_AREA_KM2 == 5000.0 and A.NOMINATIM_BASE_URL.startswith("https://") and "OpenStreetMap" in A.ATTRIBUTION
+
+
+# ------------------------------------------------------------------------------------------------ failures leave a trace in the server log
+class FakeRespWithText(FakeResp):
+    def __init__(self, status, text):
+        super().__init__(status)
+        self.text = text
+
+
+@pytest.mark.parametrize("status, body", [(403, "Access blocked: please identify your app"), (429, "Too many requests"), (500, "boom")])
+def test_an_error_status_from_the_geocoder_is_logged_with_its_code_and_start_of_the_reply(monkeypatch, caplog, status, body):
+    patch_http(monkeypatch, FakeRespWithText(status, body))
+    with caplog.at_level("WARNING", logger=A.logger.name), pytest.raises(A.GeocoderUnavailable):
+        run(A.nominatim_fetch({"q": "x"}))
+    assert f"HTTP {status}" in caplog.text and body in caplog.text
+
+
+def test_an_unreachable_geocoder_is_logged_with_the_kind_of_error(monkeypatch, caplog):
+    patch_http(monkeypatch, None, ConnectionError("no route"))
+    with caplog.at_level("WARNING", logger=A.logger.name), pytest.raises(A.GeocoderUnavailable):
+        run(A.nominatim_fetch({"q": "x"}))
+    assert "unreachable" in caplog.text and "ConnectionError" in caplog.text
+
+
+def test_a_good_reply_logs_nothing(monkeypatch, caplog):
+    patch_http(monkeypatch, FakeRespWithText(200, "ignored"))
+    with caplog.at_level("WARNING", logger=A.logger.name):
+        run(A.nominatim_fetch({"q": "x"}))
+    assert caplog.text == ""
