@@ -1818,6 +1818,7 @@ RS_TOOL_LABELS = {
     "timelapse": "Timelapse (Landsat)",
     "water_quality": "Water Quality (indicative)",
     "ocean_productivity": "Ocean Productivity (indicative)",
+    "alteration_indicators": "Mineral Alteration Indicators",
 }
 
 RS_GLOSSARY = [
@@ -1850,6 +1851,7 @@ RS_GLOSSARY = [
     ("GEDI footprint", "A ~25 m spot sampled by the GEDI spaceborne lidar on the ISS; footprints lie along orbit tracks (about every 60 m along-track), so GEDI samples an area rather than mapping it wall-to-wall. Coverage is limited to 51.6\u00b0N\u201351.6\u00b0S."),
     ("rh98 / AGBD", "rh98 is the GEDI relative height at 98% of the waveform, used here as canopy top height (m). AGBD is the model-predicted aboveground biomass density (Mg/ha) per footprint, reported with its own standard error \u2014 a model estimate, not a field measurement."),
     ("Annual median composite", "For each calendar year, the per-pixel median of all cloud-masked scenes, so transient clouds and shadows drop out. Seasons are not controlled, so frames from wetter or drier years can differ in colour without any land change."),
+    ("Alteration indicators", "Band ratios of Sentinel-2 that respond to iron oxides (B4/B2) and clay or hydroxyl minerals (B11/B12), shown relative to the rest of the same area's bare ground. They flag surface that is spectrally unusual; they do not detect metals or ore, and are not calibrated on known deposits."),
     ("NDTI / NDCI", "Normalized Difference Turbidity Index (Lacaux et al. 2007; (red\u2212green)/(red+green)) and Normalized Difference Chlorophyll Index (Mishra & Mishra 2012; (red edge\u2212red)/(red edge+red)). Uncalibrated relative proxies for turbidity and chlorophyll-a: useful for comparing places or dates within one waterbody, not concentrations."),
 ]
 
@@ -2037,6 +2039,17 @@ def _rs_metric_rows(tool: str, result: Dict[str, Any]) -> List[Tuple[str, str, s
             if ta.get("status") == "ok":
                 rows.append((f"Trend of {vl} (Mann-Kendall)", f"{ta.get('trend')} (p = {_fmt_num(ta.get('p_value'), 4)})", ""))
                 rows.append(("Sen's slope", _fmt_num(ta.get("sens_slope_per_year"), 5), f"{un} per year" if un else "per year"))
+        elif tool == "alteration_indicators":
+            rows.append(("Important", "Indicator only: surface that is spectrally unusual compared with the rest of this area. NOT a detection of metals or ore; not calibrated on known deposits.", ""))
+            co = result.get("co_anomaly") or {}
+            rows.append(("Flagged in both iron oxide and clay", _fmt_num(co.get("area_km2"), 2) if co.get("area_km2") is not None else "not computed", "km\u00b2"))
+            for d in (result.get("indicators") or {}).values():
+                rows.append((f"{d.get('label')} \u2014 mean / \u03c3", f"{_fmt_num(d.get('mean'), 3)} / {_fmt_num(d.get('std'), 3)}", "(ratio)"))
+            rows.append(("Bare ground analysed", _fmt_num(result.get("valid_area_km2"), 2), "km\u00b2"))
+            if result.get("valid_fraction_of_aoi") is not None:
+                rows.append(("Share of AOI analysed", _fmt_num(result["valid_fraction_of_aoi"] * 100, 1), "%"))
+            if result.get("scene_count") is not None:
+                rows.append(("Sentinel-2 scenes used", str(result["scene_count"]), ""))
         elif tool == "ocean_productivity":
             # The first two rows carry the limits of the tool into the PDF itself: the generic caveat text below says nothing about fish.
             rows.append(("Important", "Indicators of ocean productivity and temperature contrast only. NOT a fish locator; not validated against catch data.", ""))

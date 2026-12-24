@@ -2972,6 +2972,90 @@ def compute_ocean_productivity(aoi: Dict, start_date: str, end_date: str) -> Dic
         "aoi_area_km2": round(_region_area_km2(region), 3),
     }
 
+# ═════════════════════════════════════════════════════════════════════════════
+# Mineral alteration indicators - INDICATOR ONLY. Iron-oxide and clay band ratios
+# from Sentinel-2, flagged where they are unusually strong compared with the rest
+# of the same AOI's bare ground. It does not detect metals or ore. The decisions,
+# thresholds (all ESTIMATES) and caveats live in alteration_math.py, which has no
+# Earth Engine dependency and is unit-tested; this function only collects numbers.
+# MOCK-TESTED ONLY: not run against live Earth Engine.
+# ═════════════════════════════════════════════════════════════════════════════
+ALT_PALETTE = ["#2c7bb6", "#abd9e9", "#ffffbf", "#fdae61", "#d7191c"]
+
+
+def compute_alteration_indicators(aoi: Dict, start_date: str, end_date: str) -> Dict[str, Any]:
+    """Iron-oxide (B4/B2), clay (B11/B12) and experimental ferrous (B8A/B11) ratios over the AOI's bare ground (NDVI, built-up, water, wetland,
+    mangrove and snow masked), their AOI statistics, and the area that is more than 2 AOI standard deviations high in both iron oxide and clay."""
+    from . import alteration_math as AM
+    logger.info(f"GEE (remote sensing): alteration_indicators {start_date} -> {end_date}")
+    _validate_date_range(start_date, end_date)
+    region = _polygon_geometry(aoi)
+    composite, scene_count = _s2_composite(region, start_date, end_date)
+
+    ndvi = composite.normalizedDifference(["B8", "B4"])
+    wc = ee.ImageCollection("ESA/WorldCover/v200").first().select("Map")
+    ground = ndvi.lt(AM.NDVI_MASK_MAX)
+    for cls in AM.EXCLUDED_WORLDCOVER:
+        ground = ground.And(wc.neq(cls))
+
+    raw = {}
+    for key, d in AM.INDICATORS.items():
+        num, den = d["bands"]
+        den_img = composite.select(den)
+        raw[key] = composite.select(num).divide(den_img).updateMask(den_img.gt(0))      # a zero denominator is masked, never turned into a value
+    valid = ground
+    for img in raw.values():
+        valid = valid.And(img.mask())                                                   # one common valid mask, so every layer and the combined flag describe the same pixels
+    ratios = {k: img.updateMask(valid).rename(k.upper()) for k, img in raw.items()}
+    stack = ratios["iron_oxide"].addBands(ratios["clay"]).addBands(ratios["ferrous"])
+
+    kw = dict(geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4)
+    reducer = (ee.Reducer.mean().combine(ee.Reducer.stdDev(), sharedInputs=True).combine(ee.Reducer.percentile([10, 50, 90]), sharedInputs=True))
+    st = stack.reduceRegion(reducer=reducer, **kw).getInfo()
+    area_img = ee.Image.pixelArea()
+    valid_m2 = area_img.updateMask(valid).reduceRegion(reducer=ee.Reducer.sum(), geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4).getInfo().get("area")
+    stats = {"valid_area_km2": (valid_m2 or 0) / 1e6, "indicators": {}, "anomaly_area_km2": {}}
+    for key in AM.INDICATORS:
+        k = key.upper()
+        stats["indicators"][key] = {"mean": st.get(f"{k}_mean"), "std": st.get(f"{k}_stdDev"), "p10": st.get(f"{k}_p10"), "p50": st.get(f"{k}_p50"), "p90": st.get(f"{k}_p90")}
+
+    flags = {}
+    for key in AM.INDICATORS:
+        m, s = stats["indicators"][key]["mean"], stats["indicators"][key]["std"]
+        if m is not None and s is not None and s > 0:
+            flags[key] = ratios[key].subtract(m).divide(s).gt(AM.ANOMALY_SIGMA)
+    co_flag = flags["iron_oxide"].And(flags["clay"]) if all(k in flags for k in AM.PRIMARY) else None
+    to_sum = dict(flags)
+    if co_flag is not None:
+        to_sum["co_anomaly"] = co_flag
+    if to_sum:
+        areas = ee.Image.cat([area_img.updateMask(f).rename(k) for k, f in to_sum.items()]).reduceRegion(reducer=ee.Reducer.sum(), geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4).getInfo()
+        for k in to_sum:
+            v = areas.get(k)
+            stats["anomaly_area_km2"][k] = (v or 0) / 1e6 if v is not None else None
+    aoi_km2 = round(_region_area_km2(region), 3)
+    result = AM.build_result(stats, scale_m=AM.SCALE_M, aoi_area_km2=aoi_km2, scene_count=scene_count)       # raises if no usable pixels
+
+    for key in ("iron_oxide", "clay", "ferrous"):
+        row = result["indicators"][key]
+        lo, hi = row["p10"], row["p90"]
+        row["display_stretch"] = f"{round(lo, 3)} to {round(hi, 3)} (AOI bare-ground 10th-90th percentile, display only)" if lo is not None and hi is not None else "n/a"
+        row["map_layer"] = _tile_layer(ratios[key], {"min": lo if lo is not None else 0.5, "max": hi if hi is not None else 2.0, "palette": ALT_PALETTE})
+    result["co_anomaly"]["map_layer"] = _tile_layer(co_flag.selfMask(), {"min": 0, "max": 1, "palette": ["#e31a1c"]}) if co_flag is not None else None
+    result["scene_provenance"] = _scene_provenance(region, start_date, end_date)
+    out_stack = stack.addBands(co_flag.rename("CO_ANOMALY")) if co_flag is not None else stack
+    result["download_url"] = _download_url(out_stack, region, scale=AM.SCALE_M)
+    result["download_note"] = "GeoTIFF at 20 m: IRON_OXIDE, CLAY, FERROUS ratios and CO_ANOMALY (1 = flagged). Pixels that are not bare ground, or not clear, are no-data (never 0)."
+    result["method"] = (
+        f"Sentinel-2 SR Harmonized cloud-masked (SCL) median composite ({scene_count} scene(s)). Ratios B4/B2 (iron oxide), B11/B12 (clay) and experimental B8A/B11 (ferrous) on the composite, "
+        f"restricted to bare ground: NDVI < {AM.NDVI_MASK_MAX}, and not ESA WorldCover v200 built-up, snow/ice, water, wetland or mangrove. Each ratio is summarised at {AM.SCALE_M} m; a pixel is flagged when it is more than "
+        f"{AM.ANOMALY_SIGMA:g} AOI standard deviations above the AOI mean, and the combined flag needs both iron oxide and clay. Areas use Earth Engine pixelArea. "
+        "Thresholds are estimates, not calibrated against known deposits. Indicator only; no metal or ore is detected."
+    )
+    result["aoi_area_km2"] = aoi_km2
+    return result
+
+
 
 def get_report_thumbnail(tool: str, aoi: Dict, **params) -> Optional[bytes]:
     """Static PNG thumbnail for a Spectra PDF report — reconstructs the
@@ -3126,6 +3210,10 @@ def get_report_thumbnail(tool: str, aoi: Dict, **params) -> Optional[bytes]:
             return _fetch_thumb_bytes(_year_composite(merged, y1), region, {"bands": ["red", "green", "blue"], "min": TIMELAPSE_DISPLAY_MIN, "max": TIMELAPSE_DISPLAY_MAX})
         if tool == "water_quality":
             # Reference picture only (natural colour): the indices are uncalibrated, so no index image goes in the PDF.
+            composite, _ = _s2_composite(region, params["start_date"], params["end_date"])
+            return _fetch_thumb_bytes(composite, region, {"bands": ["B4", "B3", "B2"], "min": 0, "max": 0.3})
+        if tool == "alteration_indicators":
+            # Reference picture only (natural colour), so the report shows the ground without implying a result
             composite, _ = _s2_composite(region, params["start_date"], params["end_date"])
             return _fetch_thumb_bytes(composite, region, {"bands": ["B4", "B3", "B2"], "min": 0, "max": 0.3})
         return None  # atmospheric_composition, index_time_series, accuracy_assessment (not single-raster thumbnails)

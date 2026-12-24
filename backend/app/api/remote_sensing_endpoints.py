@@ -116,6 +116,10 @@ TOOLS = {
         "label": "Timelapse (Landsat)", "needs_dates": True,
         "description": "Timelapse of natural colour, NDVI, night lights, NO2, SAR or soil moisture — yearly, quarterly or monthly frames (up to 60) with per-frame statistics, a downloadable GIF/MP4 video and a full-frame PDF report.",
     },
+    "alteration_indicators": {
+        "label": "Mineral Alteration Indicators", "needs_dates": True,
+        "description": "INDICATOR ONLY: iron-oxide and clay band ratios (Sentinel-2) over bare ground, flagged where unusually strong relative to the rest of the AOI. Does not detect metals or ore.",
+    },
     "water_quality": {
         "label": "Water Quality (indicative)", "needs_dates": True,
         "description": "INDICATIVE turbidity (NDTI) and chlorophyll (NDCI) proxies over permanent lakes/reservoirs from Sentinel-2 — uncalibrated relative indices, no concentrations.",
@@ -248,6 +252,10 @@ def _dispatch_tool(req: RemoteSensingRequest):
         if not req.start_date or not req.end_date:
             raise ValueError("timelapse requires start_date and end_date (at least 2 and at most 30 calendar years).")
         return rs.compute_timelapse(req.aoi_geojson, req.start_date, req.end_date, req.frequency or "yearly", req.layer or "natural_color")
+    elif req.tool == "alteration_indicators":
+        if not req.start_date or not req.end_date:
+            raise ValueError("alteration_indicators requires start_date and end_date.")
+        return rs.compute_alteration_indicators(req.aoi_geojson, req.start_date, req.end_date)
     elif req.tool == "water_quality":
         if not req.start_date or not req.end_date:
             raise ValueError("water_quality requires start_date and end_date.")

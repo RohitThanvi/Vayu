@@ -100,6 +100,7 @@ const TOOL_META = {
   gedi_forest_structure: { label: 'Forest Structure (GEDI)', needsDates: true, icon: '♣' },
   timelapse: { label: 'Timelapse', needsDates: true, needsFrequency: true, icon: '▶' },
   water_quality: { label: 'Water Quality (indicative)', needsDates: true, icon: '≈' },
+  alteration_indicators: { label: 'Mineral Alteration Indicators', needsDates: true, icon: '◈' },
   ocean_productivity: { label: 'Ocean Productivity (indicative)', needsDates: true, icon: '◔' },
 };
 
@@ -741,6 +742,55 @@ function ResultView({ tool, result, onShowOverlay, activeLayerId, setActiveLayer
         <RasterControls mapLayer={null} downloadUrl={result.download_url} label="NDTI + NDCI" onShowOverlay={onShowOverlay} />
         <SceneProvenance scenes={result.scene_provenance} label="Sentinel-2 scenes" />
         {result.caveats.map((c, i) => <div key={i} style={{ fontSize: 10, color: S.text3, marginTop: 4, lineHeight: 1.4 }}>• {c}</div>)}
+        <MethodNote text={result.method} />
+      </div>
+    );
+  }
+  if (tool === 'alteration_indicators') {
+    // Indicator only. The banner is part of the result. A number that could not be computed is shown as "not computed", never as 0.
+    const ALT_PALETTE = ['#2c7bb6', '#abd9e9', '#ffffbf', '#fdae61', '#d7191c'];
+    const num = (v, nd = 3) => (v == null ? 'not computed' : Number(v).toFixed(nd));
+    const km2 = (v) => (v == null ? 'not computed' : `${v} km²`);
+    const pct = (v) => (v == null ? 'not computed' : `${(v * 100).toFixed(1)}%`);
+    const co = result.co_anomaly || {};
+    return (
+      <div data-testid="alteration-result">
+        <div data-alteration-banner style={{ fontSize: 10.5, color: '#e0c23c', background: 'rgba(224,194,60,0.08)', border: '1px solid rgba(224,194,60,0.3)', borderRadius: 4, padding: '6px 8px', marginBottom: 8, lineHeight: 1.4 }}>
+          <b>INDICATOR ONLY.</b> Surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore, and it is not calibrated on known deposits.
+        </div>
+        <div data-alteration-headline style={{ fontSize: 12, color: S.text, lineHeight: 1.5, marginBottom: 8 }}>{result.headline}</div>
+        <div data-alteration-co style={{ background: S.surface2, border: `1px solid ${S.border}`, borderRadius: 4, padding: '8px 10px', marginBottom: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+            <span style={{ fontSize: 12, color: S.gold }}>Flagged in both iron oxide and clay</span>
+            <span style={{ fontFamily: S.mono, fontSize: 15, color: S.text, fontWeight: 700 }}>{km2(co.area_km2)}</span>
+          </div>
+          <div style={{ fontSize: 10.5, color: S.text2, lineHeight: 1.4, marginBottom: 4 }}>{pct(co.share_of_valid)} of the bare ground analysed. Defined as: {co.definition}.</div>
+          <RasterControls mapLayer={co.map_layer} downloadUrl={null} label="flagged area" onShowOverlay={onShowOverlay}
+            legend={{ title: 'Flagged in both', unit: '', min: 0, max: 1, palette: ['#e31a1c'], note: `More than ${result.anomaly_sigma} AOI standard deviations above the AOI mean in iron oxide and clay. An ESTIMATE threshold; indicator only.` }}
+            active={activeLayerId === 'alt_co'} onActivate={() => setActiveLayerId?.('alt_co')} />
+        </div>
+        {Object.entries(result.indicators).map(([id, d]) => (
+          <div key={id} data-alteration-card={id} style={{ background: S.surface2, border: `1px solid ${S.border}`, borderRadius: 4, padding: '8px 10px', marginBottom: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
+              <span style={{ fontSize: 12, color: S.gold }}>{d.label}</span>
+              <span style={{ fontFamily: S.mono, fontSize: 15, color: S.text, fontWeight: 700 }}>{num(d.mean)}</span>
+            </div>
+            <div style={{ fontSize: 10, color: S.text3, marginBottom: 3 }}>{d.formula}{d.role === 'experimental' ? ' · not used in the combined flag' : ''}</div>
+            <div style={{ fontSize: 10.5, color: S.text2, lineHeight: 1.4, marginBottom: 4 }}>{d.interpretation}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 10, color: S.text3, fontFamily: S.mono }}>
+              <span>σ {num(d.std)}</span><span>p10 {num(d.p10)}</span><span>p50 {num(d.p50)}</span><span>p90 {num(d.p90)}</span>
+              <span data-alteration-anomalous>flagged {km2(d.anomalous_area_km2)}</span>
+            </div>
+            <RasterControls mapLayer={d.map_layer} downloadUrl={null} label={d.label.replace(' (experimental)', '')} onShowOverlay={onShowOverlay}
+              legend={d.p10 != null && d.p90 != null ? { title: d.label, unit: 'ratio', min: d.p10, max: d.p90, palette: ALT_PALETTE, note: 'Display stretch only (AOI 10th to 90th percentile), not a threshold.' } : undefined}
+              active={activeLayerId === `alt_${id}`} onActivate={() => setActiveLayerId?.(`alt_${id}`)} />
+          </div>
+        ))}
+        <StatRow label="Bare ground analysed" value={`${km2(result.valid_area_km2)}${result.valid_fraction_of_aoi != null ? ` (${pct(result.valid_fraction_of_aoi)} of the AOI)` : ''}`} />
+        <StatRow label="Sentinel-2 scenes" value={result.scene_count ?? 'not reported'} />
+        <RasterControls mapLayer={null} downloadUrl={result.download_url} label="ratios + flag" onShowOverlay={onShowOverlay} />
+        <SceneProvenance scenes={result.scene_provenance} label="Sentinel-2 scenes" />
+        {result.caveats.map((c, i) => <div key={i} data-alteration-caveat style={{ fontSize: 10, color: S.text3, marginTop: 4, lineHeight: 1.4 }}>• {c}</div>)}
         <MethodNote text={result.method} />
       </div>
     );

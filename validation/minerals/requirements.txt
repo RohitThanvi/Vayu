@@ -1,0 +1,6 @@
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.5       # StratifiedGroupKFold with shuffle
+xgboost>=2.0            # optional: the Random Forest runs without it
+joblib>=1.3
+# collect_ee.py also needs: earthengine-api (and `earthengine authenticate`), which is NOT needed for training

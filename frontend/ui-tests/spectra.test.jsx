@@ -1,5 +1,7 @@
 import { test, mount, flush, click, route, text, q, qa, buttonWith, eq, ok, has, lacks } from './harness.jsx';
 import SpectraPanel from '../src/components/SpectraPanel.jsx';
+import fs from 'node:fs';
+import path from 'node:path';
 import FX from './fixtures/spectra.json';
 
 const AOI = { type: 'Polygon', coordinates: [[[75, 26], [75.1, 26], [75.1, 26.1], [75, 26.1], [75, 26]]] };
@@ -165,6 +167,96 @@ export function register() {
       await click(buttonWith(m.container, 'Drought Index')); await run(m); const t = text(m.container);
       lacks(t, 'null'); lacks(t, 'NaN'); has(t, 'no data'); eq((t.match(/no data/g) || []).length >= 8, true, 'means for three indices plus the five classes');
       eq(qa(m.container, '[style*="null"]').length, 0, 'no style carries "null"'); ok(qa(m.container, '[style*="width: 0%"]').length >= 5, 'the five class bars are drawn 0 wide');
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  // ── Mineral Alteration Indicators: an indicator, not a detector
+  test('Spectra alteration indicators: asks for a window, opens with "indicator only" and "does not detect metals or ore", and shows the flagged area with its definition', async () => {
+    answer(FX.alteration_ok); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const body = s.posts()[0].body; eq(body.tool, 'alteration_indicators'); ok(body.start_date && body.end_date, 'the tool sends its window');
+      const r = q(m.container, '[data-testid="alteration-result"]'); ok(r, 'result rendered');
+      const banner = text(q(r, '[data-alteration-banner]')); has(banner, 'INDICATOR ONLY'); has(banner, 'does not detect metals or ore'); has(banner, 'not calibrated on known deposits');
+      has(text(q(r, '[data-alteration-headline]')), 'indicator only, not evidence of any metal');
+      const co = text(q(r, '[data-alteration-co]')); has(co, 'Flagged in both iron oxide and clay'); has(co, '0.4 km²'); has(co, '2.5% of the bare ground analysed'); has(co, 'more than 2 standard deviations above this AOI');
+      for (const claim of ['gold found', 'copper found', 'deposit found', 'ore found', 'contains gold', 'mineralised']) lacks(text(r).toLowerCase(), claim);
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra alteration indicators: three ratio cards with their formulas; the experimental one says it is not in the combined flag; each has map controls', async () => {
+    answer(FX.alteration_ok); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const r = q(m.container, '[data-testid="alteration-result"]');
+      const iron = text(q(r, '[data-alteration-card="iron_oxide"]')), clay = text(q(r, '[data-alteration-card="clay"]')), fe = text(q(r, '[data-alteration-card="ferrous"]'));
+      has(iron, 'B4 / B2'); has(iron, '1.200'); has(iron, 'flagged 0.9 km²'); has(clay, 'B11 / B12'); has(clay, 'flagged 1.2 km²'); has(fe, 'B8A / B11'); has(fe, 'not used in the combined flag'); has(fe, 'sources disagree');
+      lacks(iron, 'not used in the combined flag');
+      eq(qa(r, '[data-alteration-card]').length, 3);
+      for (const c of ['[data-alteration-co]', '[data-alteration-card="iron_oxide"]', '[data-alteration-card="clay"]']) ok(qa(q(r, c), 'button').some((b) => text(b).includes('map')), `a map control in ${c}`);
+      ok(qa(r, 'a, button').some((b) => text(b).includes('GeoTIFF') || text(b).includes('ratios + flag')), 'the download');
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra alteration indicators: showing a layer on the map sends its legend (ratio stretch, or the flag), and the legend says the stretch is not a threshold', async () => {
+    answer(FX.alteration_ok); const s = spy(); const rec = recorder(); const m = await mount(panelWith(rec.cb));
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const r = q(m.container, '[data-testid="alteration-result"]');
+      await click(qa(q(r, '[data-alteration-card="clay"]'), 'button').find((b) => text(b).includes('map')));
+      const [url, opts] = rec.calls.at(-1); eq(url, 'https://tiles.example/clay/{z}/{x}/{y}'); eq(opts.legend.min, 1.2); eq(opts.legend.max, 1.8); eq(opts.legend.unit, 'ratio'); has(opts.legend.note, 'not a threshold');
+      await click(qa(q(r, '[data-alteration-co]'), 'button').find((b) => text(b).includes('map')));
+      const [url2, opts2] = rec.calls.at(-1); eq(url2, 'https://tiles.example/co/{z}/{x}/{y}'); eq(opts2.legend.palette.length, 1); has(opts2.legend.note, 'ESTIMATE');
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra alteration indicators: a number that could not be computed says "not computed", never 0, and the combined flag has no map button', async () => {
+    answer(FX.alteration_nostd); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const r = q(m.container, '[data-testid="alteration-result"]'); const co = text(q(r, '[data-alteration-co]'));
+      has(co, 'not computed'); lacks(co, ' 0 km²'); lacks(co, '0.4 km²'); has(text(q(r, '[data-alteration-headline]')), 'could not be computed');
+      ok(!qa(q(r, '[data-alteration-co]'), 'button').some((b) => text(b).includes('map')), 'nothing to show on the map');
+      has(text(q(r, '[data-alteration-card="clay"]')), 'flagged not computed');
+      has(text(r), 'shows no variation');
+    } finally { await m.unmount(); s.restore(); }
+  });
+
+  test('Spectra alteration indicators: zero flagged area is a real 0 with its own sentence; little bare ground is warned about first', async () => {
+    answer(FX.alteration_zero); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const r = q(m.container, '[data-testid="alteration-result"]');
+      has(text(q(r, '[data-alteration-headline]')), 'No pixels were flagged in both iron oxide and clay'); has(text(q(r, '[data-alteration-co]')), '0 km²'); lacks(text(q(r, '[data-alteration-co]')), 'not computed');
+    } finally { await m.unmount(); s.restore(); }
+    answer(FX.alteration_lowground); const s2 = spy(); const m2 = await mount(panel());
+    try {
+      await click(buttonWith(m2.container, 'Mineral Alteration Indicators')); await run(m2);
+      const cav = qa(m2.container, '[data-alteration-caveat]').map(text); has(cav[0], 'Only 4.0% of this AOI is bare enough to analyse'); has(text(m2.container), '(4.0% of the AOI)');
+    } finally { await m2.unmount(); s2.restore(); }
+  });
+
+  test('Spectra alteration indicators: the standing limits are always listed, and the reference table describes the tool with the same limit', async () => {
+    answer(FX.alteration_ok); const s = spy(); const m = await mount(panel());
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const cav = qa(m.container, '[data-alteration-caveat]').map(text).join(' ');
+      for (const must of ['INDICATOR ONLY', 'red soils, laterite', 'No flag does not mean nothing is there', 'mine tailings', 'relative to this AOI only', 'ESTIMATE', 'Nothing here is checked against deposits']) has(cav, must);
+      has(text(m.container), 'Sentinel-2 method text.');
+    } finally { await m.unmount(); s.restore(); }
+    const bar = fs.readFileSync(path.join(process.cwd(), 'src/components/SpectraIntelBar.jsx'), 'utf8');
+    const row = bar.split('\n').find((l) => l.includes("tool: 'Mineral Alteration Indicators'")); ok(row, 'a reference row');
+    has(row, 'INDICATOR ONLY'); has(row, 'B4/B2'); has(row, 'B11/B12'); has(row, 'ESTIMATE'); has(row, 'Does not detect metals or ore');
+  });
+
+  test('Spectra alteration indicators: a ratio whose statistics are all missing shows "not computed" for every number (never 0.000), and has no stretch legend', async () => {
+    answer(FX.alteration_nullstats); const s = spy(); const rec = recorder(); const m = await mount(panelWith(rec.cb));
+    try {
+      await click(buttonWith(m.container, 'Mineral Alteration Indicators')); await run(m);
+      const clay = q(m.container, '[data-alteration-card="clay"]'), t = text(clay);
+      has(t, 'σ not computed'); has(t, 'p10 not computed'); has(t, 'p50 not computed'); has(t, 'p90 not computed'); has(t, 'flagged not computed'); lacks(t, '0.000'); lacks(t, 'flagged 0');
+      await click(qa(clay, 'button').find((b) => text(b).includes('map')));
+      eq(rec.calls.at(-1)[1], undefined, 'no legend is sent without a 10th and 90th percentile');
     } finally { await m.unmount(); s.restore(); }
   });
 }
