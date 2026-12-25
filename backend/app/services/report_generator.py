@@ -1057,7 +1057,13 @@ def _imagery_grid_section(styles, images: List[Dict[str, Any]], section_num: int
     cell_style = ParagraphStyle("grid_caption", parent=styles["footer"], alignment=TA_CENTER, spaceBefore=3)
 
     def _cell(img):
-        content = [Image(io.BytesIO(img["bytes"]), width=img_w, height=img_w)]
+        try:
+            from PIL import Image as _PILImage
+            w0, h0 = _PILImage.open(io.BytesIO(img["bytes"])).size
+            ih = min(img_w * (h0 / w0), 100 * mm) if w0 else img_w
+        except Exception:
+            ih = img_w
+        content = [Image(io.BytesIO(img["bytes"]), width=img_w, height=ih)]
         content.append(Paragraph(f"<b>{img['label']}</b>", cell_style))
         if img.get("caption"):
             content.append(Paragraph(img["caption"], cell_style))
@@ -1818,7 +1824,7 @@ RS_TOOL_LABELS = {
     "timelapse": "Timelapse (Landsat)",
     "water_quality": "Water Quality (indicative)",
     "ocean_productivity": "Ocean Productivity (indicative)",
-    "alteration_indicators": "Mineral Alteration Indicators",
+    "alteration_indicators": "Mineral Indicators",
 }
 
 RS_GLOSSARY = [
@@ -1851,7 +1857,8 @@ RS_GLOSSARY = [
     ("GEDI footprint", "A ~25 m spot sampled by the GEDI spaceborne lidar on the ISS; footprints lie along orbit tracks (about every 60 m along-track), so GEDI samples an area rather than mapping it wall-to-wall. Coverage is limited to 51.6\u00b0N\u201351.6\u00b0S."),
     ("rh98 / AGBD", "rh98 is the GEDI relative height at 98% of the waveform, used here as canopy top height (m). AGBD is the model-predicted aboveground biomass density (Mg/ha) per footprint, reported with its own standard error \u2014 a model estimate, not a field measurement."),
     ("Annual median composite", "For each calendar year, the per-pixel median of all cloud-masked scenes, so transient clouds and shadows drop out. Seasons are not controlled, so frames from wetter or drier years can differ in colour without any land change."),
-    ("Alteration indicators", "Band ratios of Sentinel-2 that respond to iron oxides (B4/B2) and clay or hydroxyl minerals (B11/B12), shown relative to the rest of the same area's bare ground. They flag surface that is spectrally unusual; they do not detect metals or ore, and are not calibrated on known deposits."),
+    ("Mineral indicators", "Band ratios that respond to iron oxides (B4/B2) and clay or hydroxyl minerals (B11/B12) in Sentinel-2, and to silica, carbonate and mafic-ultramafic rock (Ninomiya indices) in ASTER thermal emissivity, each shown relative to the rest of the same area's bare ground. They flag surface that is spectrally unusual; they do not detect metals or ore, and are not calibrated on known deposits."),
+    ("View (mineral indicators)", "A named combination of indicator layers (for example iron oxide + clay) flagged where all of them are unusually high. The commodities listed beside a view are general geological associations of that rock or alteration type, not a finding of this analysis."),
     ("NDTI / NDCI", "Normalized Difference Turbidity Index (Lacaux et al. 2007; (red\u2212green)/(red+green)) and Normalized Difference Chlorophyll Index (Mishra & Mishra 2012; (red edge\u2212red)/(red edge+red)). Uncalibrated relative proxies for turbidity and chlorophyll-a: useful for comparing places or dates within one waterbody, not concentrations."),
 ]
 
@@ -2040,14 +2047,14 @@ def _rs_metric_rows(tool: str, result: Dict[str, Any]) -> List[Tuple[str, str, s
                 rows.append((f"Trend of {vl} (Mann-Kendall)", f"{ta.get('trend')} (p = {_fmt_num(ta.get('p_value'), 4)})", ""))
                 rows.append(("Sen's slope", _fmt_num(ta.get("sens_slope_per_year"), 5), f"{un} per year" if un else "per year"))
         elif tool == "alteration_indicators":
-            rows.append(("Important", "Indicator only: surface that is spectrally unusual compared with the rest of this area. NOT a detection of metals or ore; not calibrated on known deposits.", ""))
-            co = result.get("co_anomaly") or {}
-            rows.append(("Flagged in both iron oxide and clay", _fmt_num(co.get("area_km2"), 2) if co.get("area_km2") is not None else "not computed", "km\u00b2"))
+            rows.append(("Important", "Indicators only: surface that is spectrally unusual compared with the rest of this area. NOT a detection of metals or ore; commodity associations are general geology and were not tested by Vayu.", ""))
+            for lens in (result.get("lenses") or {}).values():
+                rows.append((f"View: {lens.get('label')}", _fmt_num(lens.get("area_km2"), 2) if lens.get("area_km2") is not None else "not computed", "km\u00b2 flagged"))
             for d in (result.get("indicators") or {}).values():
                 rows.append((f"{d.get('label')} \u2014 mean / \u03c3", f"{_fmt_num(d.get('mean'), 3)} / {_fmt_num(d.get('std'), 3)}", "(ratio)"))
-            rows.append(("Bare ground analysed", _fmt_num(result.get("valid_area_km2"), 2), "km\u00b2"))
-            if result.get("valid_fraction_of_aoi") is not None:
-                rows.append(("Share of AOI analysed", _fmt_num(result["valid_fraction_of_aoi"] * 100, 1), "%"))
+            rows.append(("Bare ground analysed", _fmt_num(result.get("ground_area_km2"), 2), "km\u00b2"))
+            if result.get("ground_fraction_of_aoi") is not None:
+                rows.append(("Share of AOI analysed", _fmt_num(result["ground_fraction_of_aoi"] * 100, 1), "%"))
             if result.get("scene_count") is not None:
                 rows.append(("Sentinel-2 scenes used", str(result["scene_count"]), ""))
         elif tool == "ocean_productivity":
@@ -2140,6 +2147,7 @@ def build_remote_sensing_report(
     thumbnail_bytes: Optional[bytes] = None,
     region_name: Optional[str] = None,
     frame_images: Optional[List[Optional[bytes]]] = None,
+    imagery: Optional[List[Dict[str, Any]]] = None,
 ) -> bytes:
     """Builds a Spectra (remote sensing) PDF report from an already-
     computed compute_*() result (see gee_remote_sensing.py) — mirrors
@@ -2169,7 +2177,7 @@ def build_remote_sensing_report(
     flow += _table_of_contents(styles, [
         ("1. Executive Summary", "What this tool measured and the headline result"),
         ("2. Study Area", "AOI geometry and coordinates"),
-        ("3. Imagery", "Rendered map of the underlying raster, where applicable"),
+        ("3. Imagery", "Rendered map of every layer the tool produced, where applicable"),
         ("4. Results", "Full set of computed values"),
         ("5. Methodology", "Dataset, formula, and technique used"),
         ("6. Glossary", "Terms used in this report"),
@@ -2191,6 +2199,14 @@ def build_remote_sensing_report(
     if tl_frames and frame_images is not None:
         flow += _timelapse_frames_section(styles, tl_frames, frame_images, section_num,
                                           value_label=result.get("value_label") or "value", units=result.get("units") or "")
+        flow.append(PageBreak())
+    elif imagery:
+        # Every picture the tool produced, not one: each layer and each view, and a plain list of any that could not be fetched.
+        flow += _imagery_grid_section(styles, imagery, section_num=section_num)
+        got = [i for i in imagery if i.get("bytes")]
+        missing = [i["label"] for i in imagery if not i.get("bytes")]
+        flow.append(Spacer(1, 4))
+        flow.append(Paragraph(f"{len(got)} of {len(imagery)} pictures are shown." + (f" Not shown: {', '.join(missing)} (not computed for this AOI, or the image could not be fetched). The numbers in the results section are unaffected." if missing else " Every layer and view this tool produced is shown."), styles["caveat"]))
         flow.append(PageBreak())
     elif thumbnail_bytes:
         flow += _imagery_grid_section(styles, [

@@ -48,10 +48,14 @@ def make_table(kind: str, seed: int = 0, n_pos: int = 120, n_bg: int = 1200) -> 
     elif kind == "clustered_noise":                                         # features encode LOCATION (smooth in space) but know nothing about deposits
         df["iron_oxide"] = np.sin(df.lon * 3.1) + np.cos(df.lat * 2.7) + 0.05 * noise()
         df["clay"] = np.cos(df.lon * 2.3 + df.lat * 1.9) + 0.05 * noise()
+        # real satellite layers are ALL smooth in space, so every indicator here encodes place (and still knows nothing about deposits)
+        for j, c in enumerate(("ferrous", "quartz", "carbonate", "mafic")):
+            df[c] = np.sin(df.lon * (1.9 + 0.6 * j)) * np.cos(df.lat * (2.1 + 0.4 * j)) + 0.05 * noise()
     elif kind == "pure_noise":
         df["iron_oxide"], df["clay"] = noise(), noise()
-    for c in ("ferrous", "valid_fraction", "elevation_m", "slope_deg"):
-        df[c] = noise()
+    for c in P.FEATURES:                                                    # every other feature is pure noise
+        if c not in df.columns:
+            df[c] = noise()
     return df
 
 
@@ -143,6 +147,23 @@ def test_no_block_is_ever_in_both_training_and_testing_and_every_test_fold_has_d
     assert sorted(np.concatenate([te for _, te in folds]).tolist()) == list(range(len(y))), "every row is tested exactly once"
 
 
+def test_the_buffer_removes_training_points_close_to_any_test_point_and_leaves_the_test_points_alone():
+    df = make_table("signal", 2); d, _ = P.clean(df)
+    y = d.label.to_numpy(); lon, lat = d.lon.to_numpy(), d.lat.to_numpy(); g = P.assign_blocks(lon, lat, 25.0)
+    plain, buf = P.spatial_folds(y, g, 5, 0), P.spatial_folds(y, g, 5, 0, lon, lat, 25.0)
+    removed = 0
+    for (ptr, pte), (btr, bte) in zip(plain, buf):
+        assert np.array_equal(pte, bte) and set(btr) <= set(ptr)
+        dist = P.haversine_km(lon[btr][:, None], lat[btr][:, None], lon[bte][None, :], lat[bte][None, :]).min(axis=1)
+        assert dist.min() >= 25.0
+        gone = np.array(sorted(set(ptr) - set(btr)))
+        assert P.haversine_km(lon[gone][:, None], lat[gone][:, None], lon[bte][None, :], lat[bte][None, :]).min(axis=1).max() < 25.0, "only points inside the buffer are removed"
+        removed += len(gone)
+    assert removed > 0
+    with pytest.raises(ValueError, match="needs lon and lat"):
+        P.spatial_folds(y, g, 5, 0, buffer_km=25.0)
+
+
 def test_a_random_split_does_share_blocks_between_train_and_test_which_is_the_leak():
     df = make_table("signal", 2); d, _ = P.clean(df)
     g = P.assign_blocks(d.lon, d.lat, 25.0)
@@ -176,7 +197,13 @@ def test_clustered_deposits_with_location_only_features_show_a_big_leakage_gap_a
     m = r.card["models"]["rf"]
     assert m["random_cv"]["auc_mean"] - m["spatial_cv"]["auc_mean"] > 0.20, (m["random_cv"]["auc_mean"], m["spatial_cv"]["auc_mean"])
     assert m["leakage_gap"] == round(m["random_cv"]["auc_mean"] - m["spatial_cv"]["auc_mean"], 4) and m["leakage_warning"] is True
-    assert r.card["status"] != "promising_exploratory"
+    assert m["spatial_cv"]["auc_mean"] < 0.62, "data that knows nothing about deposits must not look informative"
+    assert r.card["status"] != "promising_exploratory" and r.card["buffer_km"] == P.BUFFER_KM and r.card["mean_training_rows_removed_by_buffer"] > 0
+
+
+def test_without_the_buffer_the_block_split_alone_still_leaks_on_that_data_which_is_why_it_is_there():
+    r = P.train(make_table("clustered_noise", 4), models=("rf",), buffer_km=0)
+    assert r.card["models"]["rf"]["spatial_cv"]["auc_mean"] > 0.70 and "mean_training_rows_removed_by_buffer" not in r.card
 
 
 def test_when_one_index_does_all_the_work_the_model_is_not_credited_with_more():
@@ -206,7 +233,11 @@ def test_a_test_fold_with_one_class_is_skipped_and_counted_never_scored_as_a_num
     assert r["folds_scored"] == 1 and r["folds_skipped"] == 1 and len(r["auc_folds"]) == 1 and r["auc_sd"] != r["auc_sd"], "one scored fold: the spread is unknown (NaN), not 0"
     with pytest.raises(ValueError, match="No fold had both classes"):
         P.evaluate(X, y, [(np.concatenate([pos, neg[:100]]), neg[100:150])], lambda: P.make_rf(0))
-    with pytest.raises(ValueError, match="training fold has only one class"):
+    # a training part with one class (the buffer can do this) is skipped and counted, not fitted
+    one_sided = [(pos, np.concatenate([pos[:5], neg[:50]])), (np.concatenate([pos[:40], neg[:200]]), np.concatenate([pos[40:], neg[200:]]))]
+    r2 = P.evaluate(X, y, one_sided, lambda: P.make_rf(0))
+    assert r2["folds_skipped"] == 1 and r2["folds_scored"] == 1
+    with pytest.raises(ValueError, match="No fold had both classes"):
         P.evaluate(X, y, [(pos, neg[:50])], lambda: P.make_rf(0))
 
 
@@ -306,13 +337,17 @@ def _s(x):
 
 
 RECORD: list = []
-RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "valid": 0.8, "elevation_m": 410.0, "slope_deg": 3.5}  # noqa: E731
+RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "quartz": 1.02, "carbonate": 1.01, "mafic": 0.99, "valid": 0.8, "elevation_m": 410.0, "slope_deg": 3.5}  # noqa: E731
 
 
 def fake_ee():
     ee = SimpleNamespace()
     ee.ImageCollection = lambda name: N(f"IC({name})")
-    ee.Image = SimpleNamespace(cat=lambda imgs: N(f"cat({', '.join(map(_s, imgs))})"))
+    class _Image:
+        def __call__(self, name): return N(f"Image({name})")
+        @staticmethod
+        def cat(imgs): return N(f"cat({', '.join(map(_s, imgs))})")
+    ee.Image = _Image()
     ee.Terrain = SimpleNamespace(slope=lambda dem: N(f"slope({dem.desc})"))
     ee.Geometry = SimpleNamespace(Point=lambda xy: N(f"Point({xy[0]:.4f},{xy[1]:.4f})"))
     ee.Feature = lambda geom, props: N(f"Feature({geom.desc})", props=props)
@@ -324,35 +359,42 @@ def fake_ee():
 def test_collect_uses_the_same_bands_masks_and_constants_as_the_spectra_tool():
     spec = importlib.util.spec_from_file_location("alteration_math", HERE.parents[1] / "backend" / "app" / "services" / "alteration_math.py")
     AM = importlib.util.module_from_spec(spec); spec.loader.exec_module(AM)
-    assert C.BANDS == {k: tuple(v["bands"]) for k, v in AM.INDICATORS.items()}
-    assert C.NDVI_MASK_MAX == AM.NDVI_MASK_MAX and C.EXCLUDED_WORLDCOVER == AM.EXCLUDED_WORLDCOVER and C.SCALE_M == AM.SCALE_M
-    assert P.FEATURES[:3] == list(AM.INDICATORS) and "valid_fraction" in P.FEATURES
+    assert C.SPECS == {k: (d["source"], d["num"], d["den"]) for k, d in AM.INDICATORS.items()}, "same sources, bands and exponents as the tool"
+    assert C.NDVI_MASK_MAX == AM.NDVI_MASK_MAX and C.EXCLUDED_WORLDCOVER == AM.EXCLUDED_WORLDCOVER and C.SCALE_M == AM.SCALE_M and (C.S2, C.GED) == (AM.S2, AM.GED)
+    assert P.INDICATOR_FEATURES == list(AM.INDICATORS) and P.FEATURES[:6] == list(AM.INDICATORS) and P.FEATURES[6:] == ["valid_fraction", "elevation_m", "slope_deg"]
+    tool_source = (HERE.parents[1] / "backend" / "app" / "services" / "gee_remote_sensing.py").read_text()
+    assert f'GED_ID = "{C.GED_ID}"' in tool_source, "the same thermal dataset id as the tool"
 
 
 def test_collect_builds_the_documented_image_and_restores_the_dem_projection_before_slope():
     img = C.build_feature_image(fake_ee(), "2024-10-01", "2025-04-30")
     d = img.desc
-    for num, den in (("B4", "B2"), ("B11", "B12"), ("B8A", "B11")):
-        assert f"select({num}).divide(" in d and f"select({den})" in d
+    for key, (src, num, den) in C.SPECS.items():
+        assert f".rename({key})" in d, key
+        for band, e in list(num.items()) + list(den.items()):
+            assert f"select({band})" in d and (f".pow({e})" in d if e != 1 else True), (key, band, e)
+    assert "Image(NASA/ASTER_GED/AG100_003)" in d and "select(emissivity_band11).pow(2)" in d and "select(emissivity_band13).pow(4)" in d, "the thermal layers come from the emissivity dataset"
+    assert d.count(".updateMask(") >= 12 and ".gt(0)" in d, "each ratio masks a zero denominator and applies the bare-ground mask"
     for cls in C.EXCLUDED_WORLDCOVER:
         assert f"neq({cls})" in d
     assert "lt(0.3)" in d and "normalizedDifference([B8, B4])" in d and "filterDate(2024-10-01, 2025-04-30)" in d and "IC(COPERNICUS/S2_SR_HARMONIZED)" in d
     assert "setDefaultProjection(" in d and "slope(" in d and d.index("setDefaultProjection(") < d.index("slope("), "projection restored before the slope"
     assert d.count("unmask(0)") == 1 and "unmask(0).rename(valid)" in d, "only the valid-share band is filled with 0 (a share of 0 is a real number); ratios never are"
+    assert set(C.SPECS) == {"iron_oxide", "clay", "ferrous", "quartz", "carbonate", "mafic"}
 
 
 def test_collect_chunks_points_keeps_rows_aligned_and_turns_no_valid_ground_into_missing_not_zero():
     global RESPOND
     RECORD.clear()
     pts = pd.DataFrame({"lon": np.linspace(75, 76, 401), "lat": np.linspace(25, 26, 401), "label": [1] * 50 + [0] * 351})
-    RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "valid": 0.0 if row == 7 else 0.8, "elevation_m": 410.0, "slope_deg": 3.5}
+    RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "quartz": 1.02, "carbonate": 1.01, "mafic": 0.99, "valid": 0.0 if row == 7 else 0.8, "elevation_m": 410.0, "slope_deg": 3.5}
     try:
         out = C.sample_points(fake_ee(), pts, "2024-10-01", "2025-04-30", buffer_m=500, chunk=200)
     finally:
-        RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "valid": 0.8, "elevation_m": 410.0, "slope_deg": 3.5}  # noqa: E731
+        RESPOND = lambda row: {"row": row, "iron_oxide": 1.1, "clay": 1.4, "ferrous": 0.9, "quartz": 1.02, "carbonate": 1.01, "mafic": 0.99, "valid": 0.8, "elevation_m": 410.0, "slope_deg": 3.5}  # noqa: E731
     assert [len(r[2]) for r in RECORD] == [200, 200, 1] and all(r[1] == 20 for r in RECORD), "the last point is not lost to chunking"
     assert len(out) == 401 and out.iloc[400].valid_fraction == 0.8 and out.label.tolist() == pts.label.tolist() and out.valid_fraction.iloc[0] == 0.8 and out.elevation_m.iloc[100] == 410.0
-    assert out.loc[7, ["iron_oxide", "clay", "ferrous"]].isna().all() and out.loc[7, "valid_fraction"] == 0.0 and out.loc[8, "iron_oxide"] == 1.1
+    assert out.loc[7, list(C.SPECS)].isna().all() and out.loc[7, "valid_fraction"] == 0.0 and out.loc[8, "iron_oxide"] == 1.1 and out.loc[8, "mafic"] == 0.99
     d, info = P.clean(out)
     assert info["dropped_positive"] == 1 and len(d) == 400
 

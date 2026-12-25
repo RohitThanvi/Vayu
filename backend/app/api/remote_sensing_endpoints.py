@@ -117,8 +117,8 @@ TOOLS = {
         "description": "Timelapse of natural colour, NDVI, night lights, NO2, SAR or soil moisture — yearly, quarterly or monthly frames (up to 60) with per-frame statistics, a downloadable GIF/MP4 video and a full-frame PDF report.",
     },
     "alteration_indicators": {
-        "label": "Mineral Alteration Indicators", "needs_dates": True,
-        "description": "INDICATOR ONLY: iron-oxide and clay band ratios (Sentinel-2) over bare ground, flagged where unusually strong relative to the rest of the AOI. Does not detect metals or ore.",
+        "label": "Mineral Indicators", "needs_dates": True,
+        "description": "INDICATORS ONLY: iron-oxide, clay, silica, carbonate and mafic-ultramafic band ratios (Sentinel-2 and ASTER thermal emissivity) over bare ground, flagged where unusually strong relative to the rest of the AOI, grouped into views with the commodities each rock or alteration type is generally associated with. Does not detect metals or ore.",
     },
     "water_quality": {
         "label": "Water Quality (indicative)", "needs_dates": True,

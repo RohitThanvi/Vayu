@@ -18,17 +18,20 @@ Two made-up tables with a known truth, to show how the harness answers:
 ```
 synthetic table A: deposits sit where a smooth field is high; iron_oxide and clay both follow it
   status: no_better_than_single_index
-  rf: spatial AUC 0.854 (sd 0.024), random-split AUC 0.856, leakage gap 0.001
-  single-feature AUCs: iron_oxide 0.819, clay 0.850, the other four about 0.5
-synthetic table B: deposits in a few tight clusters; features only encode place, nothing about deposits
+  rf: spatial AUC 0.843 (sd 0.039), random-split AUC 0.855, leakage gap 0.012
+  single-feature AUCs: iron_oxide 0.819, clay 0.850, the others about 0.5
+synthetic table B: deposits in a few tight clusters; every layer only encodes place, nothing about deposits
   status: not_better_than_chance
-  rf: spatial AUC 0.559 (sd 0.141), random-split AUC 0.776, leakage gap 0.217
+  rf: spatial AUC 0.405 (sd 0.152), random-split AUC 0.974, leakage gap 0.569
+synthetic table B with --buffer-km 0 (blocks only, NOT recommended)
+  status: promising_exploratory          <- wrong: there is nothing to find
+  rf: spatial AUC 0.807 (sd 0.227)
 ```
-In B a random split would have reported 0.78 for a model that knows nothing; the block split shows 0.56. In A the forest finds nothing a single index does not already give, and says so.
+In B a random split reports 0.97 for a model that knows nothing. Blocks alone still report 0.81. The buffer is what brings it down to chance. In A the forest finds nothing a single index does not already give, and says so.
 
 ## Rules this pipeline keeps
-* Test blocks are never in training. Nothing is tuned on them.
+* Test blocks are never in training, and nor are points within 25 km of a test point. Nothing is tuned on the test folds.
 * Rows with missing features are dropped and **counted per class**; unequal dropping is flagged.
 * A test fold with one class is skipped and counted, never scored; one scorable fold gives `insufficient_data`.
 * The model card never says "validated" and never calls the score a probability.
-* Constants (block size, exclusion distance, margins, forest settings) are ESTIMATES and labelled so in `prospectivity.py`.
+* Constants (block size, buffer, exclusion distance, margins, forest settings) are ESTIMATES and labelled so in `prospectivity.py`.

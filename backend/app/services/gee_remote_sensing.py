@@ -22,7 +22,7 @@ never just a bare number.
 
 import logging
 import math
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
 import ee
 
@@ -2973,88 +2973,161 @@ def compute_ocean_productivity(aoi: Dict, start_date: str, end_date: str) -> Dic
     }
 
 # ═════════════════════════════════════════════════════════════════════════════
-# Mineral alteration indicators - INDICATOR ONLY. Iron-oxide and clay band ratios
-# from Sentinel-2, flagged where they are unusually strong compared with the rest
-# of the same AOI's bare ground. It does not detect metals or ore. The decisions,
-# thresholds (all ESTIMATES) and caveats live in alteration_math.py, which has no
-# Earth Engine dependency and is unit-tested; this function only collects numbers.
+# Mineral indicators - INDICATORS ONLY. Six band-ratio layers (iron oxide, clay and an
+# experimental ferrous ratio from Sentinel-2; silica, carbonate and mafic-ultramafic from
+# the ASTER Global Emissivity Dataset) and five "views" built from them, each flagged
+# where unusually strong relative to the rest of the same AOI's bare ground. It does not
+# detect metals or ore. The registry, thresholds (all ESTIMATES) and caveats live in
+# alteration_math.py, which has no Earth Engine dependency and is unit-tested; this
+# code only builds images and collects numbers.
 # MOCK-TESTED ONLY: not run against live Earth Engine.
 # ═════════════════════════════════════════════════════════════════════════════
 ALT_PALETTE = ["#2c7bb6", "#abd9e9", "#ffffbf", "#fdae61", "#d7191c"]
+ALT_FLAG_COLOR = "#e31a1c"
+GED_ID = "NASA/ASTER_GED/AG100_003"
 
 
-def compute_alteration_indicators(aoi: Dict, start_date: str, end_date: str) -> Dict[str, Any]:
-    """Iron-oxide (B4/B2), clay (B11/B12) and experimental ferrous (B8A/B11) ratios over the AOI's bare ground (NDVI, built-up, water, wetland,
-    mangrove and snow masked), their AOI statistics, and the area that is more than 2 AOI standard deviations high in both iron oxide and clay."""
+def _band_product(image, spec: Dict[str, int]):
+    """Product of band ** exponent over a {band: exponent} spec (all exponents positive)."""
+    out = None
+    for band, e in spec.items():
+        b = image.select(band)
+        term = b.pow(e) if e != 1 else b
+        out = term if out is None else out.multiply(term)
+    return out
+
+
+def _alteration_layers(region, start_date: str, end_date: str):
+    """(composite, scene_count, ground, {indicator id: masked ratio image}). `ground` = bare, clear, land: NDVI below the mask and not an excluded WorldCover class."""
     from . import alteration_math as AM
-    logger.info(f"GEE (remote sensing): alteration_indicators {start_date} -> {end_date}")
-    _validate_date_range(start_date, end_date)
-    region = _polygon_geometry(aoi)
     composite, scene_count = _s2_composite(region, start_date, end_date)
-
     ndvi = composite.normalizedDifference(["B8", "B4"])
     wc = ee.ImageCollection("ESA/WorldCover/v200").first().select("Map")
     ground = ndvi.lt(AM.NDVI_MASK_MAX)
     for cls in AM.EXCLUDED_WORLDCOVER:
         ground = ground.And(wc.neq(cls))
-
-    raw = {}
+    ged = ee.Image(GED_ID)
+    base = {AM.S2: composite, AM.GED: ged}
+    ratios = {}
     for key, d in AM.INDICATORS.items():
-        num, den = d["bands"]
-        den_img = composite.select(den)
-        raw[key] = composite.select(num).divide(den_img).updateMask(den_img.gt(0))      # a zero denominator is masked, never turned into a value
-    valid = ground
-    for img in raw.values():
-        valid = valid.And(img.mask())                                                   # one common valid mask, so every layer and the combined flag describe the same pixels
-    ratios = {k: img.updateMask(valid).rename(k.upper()) for k, img in raw.items()}
-    stack = ratios["iron_oxide"].addBands(ratios["clay"]).addBands(ratios["ferrous"])
+        img = base[d["source"]]
+        num, den = _band_product(img, d["num"]), _band_product(img, d["den"])
+        ratios[key] = num.divide(den).updateMask(den.gt(0)).updateMask(ground).rename(key.upper())     # a zero denominator (or a gap in the data) is masked, never turned into a value
+    return composite, scene_count, ground, ratios
+
+
+def _alteration_flags(ratios, ind_stats: Dict[str, Dict[str, Any]]):
+    """Per-indicator flag images (z > sigma against that indicator's AOI mean and std) and the views built from them. A ratio with no spread gets no flag image."""
+    from . import alteration_math as AM
+    flags = {}
+    for key in AM.INDICATORS:
+        m, sd = (ind_stats.get(key) or {}).get("mean"), (ind_stats.get(key) or {}).get("std")
+        if m is not None and sd is not None and sd > 0:
+            flags[key] = ratios[key].subtract(m).divide(sd).gt(AM.ANOMALY_SIGMA)
+    lens_flag, lens_valid = {}, {}
+    for lid, lens in AM.LENSES.items():
+        req = lens["requires"]
+        if all(k in flags for k in req):
+            f, v = flags[req[0]], ratios[req[0]].mask()
+            for k in req[1:]:
+                f, v = f.And(flags[k]), v.And(ratios[k].mask())
+            lens_flag[lid], lens_valid[lid] = f, v
+    return flags, lens_flag, lens_valid
+
+
+def compute_alteration_indicators(aoi: Dict, start_date: str, end_date: str) -> Dict[str, Any]:
+    """Six indicator layers over the AOI's bare ground, their AOI statistics, and the area flagged in each of five views (more than 2 AOI standard deviations high)."""
+    from . import alteration_math as AM
+    logger.info(f"GEE (remote sensing): alteration_indicators {start_date} -> {end_date}")
+    _validate_date_range(start_date, end_date)
+    region = _polygon_geometry(aoi)
+    composite, scene_count, ground, ratios = _alteration_layers(region, start_date, end_date)
+    stack = ee.Image.cat([ratios[k] for k in AM.INDICATORS])
 
     kw = dict(geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4)
     reducer = (ee.Reducer.mean().combine(ee.Reducer.stdDev(), sharedInputs=True).combine(ee.Reducer.percentile([10, 50, 90]), sharedInputs=True))
     st = stack.reduceRegion(reducer=reducer, **kw).getInfo()
-    area_img = ee.Image.pixelArea()
-    valid_m2 = area_img.updateMask(valid).reduceRegion(reducer=ee.Reducer.sum(), geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4).getInfo().get("area")
-    stats = {"valid_area_km2": (valid_m2 or 0) / 1e6, "indicators": {}, "anomaly_area_km2": {}}
+    ind_stats = {}
     for key in AM.INDICATORS:
         k = key.upper()
-        stats["indicators"][key] = {"mean": st.get(f"{k}_mean"), "std": st.get(f"{k}_stdDev"), "p10": st.get(f"{k}_p10"), "p50": st.get(f"{k}_p50"), "p90": st.get(f"{k}_p90")}
+        ind_stats[key] = {"mean": st.get(f"{k}_mean"), "std": st.get(f"{k}_stdDev"), "p10": st.get(f"{k}_p10"), "p50": st.get(f"{k}_p50"), "p90": st.get(f"{k}_p90")}
+    flags, lens_flag, lens_valid = _alteration_flags(ratios, ind_stats)
 
-    flags = {}
-    for key in AM.INDICATORS:
-        m, s = stats["indicators"][key]["mean"], stats["indicators"][key]["std"]
-        if m is not None and s is not None and s > 0:
-            flags[key] = ratios[key].subtract(m).divide(s).gt(AM.ANOMALY_SIGMA)
-    co_flag = flags["iron_oxide"].And(flags["clay"]) if all(k in flags for k in AM.PRIMARY) else None
-    to_sum = dict(flags)
-    if co_flag is not None:
-        to_sum["co_anomaly"] = co_flag
-    if to_sum:
-        areas = ee.Image.cat([area_img.updateMask(f).rename(k) for k, f in to_sum.items()]).reduceRegion(reducer=ee.Reducer.sum(), geometry=region, scale=AM.SCALE_M, maxPixels=1e10, bestEffort=True, tileScale=4).getInfo()
-        for k in to_sum:
-            v = areas.get(k)
-            stats["anomaly_area_km2"][k] = (v or 0) / 1e6 if v is not None else None
+    area_img = ee.Image.pixelArea()
+    bands = [area_img.updateMask(ground).rename("ground")]
+    bands += [area_img.updateMask(ratios[k].mask()).rename(f"valid__{k}") for k in AM.INDICATORS]
+    bands += [area_img.updateMask(f).rename(f"flag__{k}") for k, f in flags.items()]
+    bands += [area_img.updateMask(lens_valid[l]).rename(f"lensvalid__{l}") for l in lens_flag]
+    bands += [area_img.updateMask(f).rename(f"lensflag__{l}") for l, f in lens_flag.items()]
+    areas = ee.Image.cat(bands).reduceRegion(reducer=ee.Reducer.sum(), **kw).getInfo()
+    km2 = lambda name: (None if areas.get(name) is None else areas[name] / 1e6)          # noqa: E731  (a missing sum stays None)
+    stats = {
+        "ground_area_km2": (km2("ground") or 0.0),
+        "indicators": {k: {**ind_stats[k], "valid_area_km2": km2(f"valid__{k}")} for k in AM.INDICATORS},
+        "anomaly_area_km2": {k: km2(f"flag__{k}") for k in flags},
+        "lenses": {l: {"valid_area_km2": km2(f"lensvalid__{l}"), "flag_area_km2": km2(f"lensflag__{l}")} for l in lens_flag},
+    }
     aoi_km2 = round(_region_area_km2(region), 3)
-    result = AM.build_result(stats, scale_m=AM.SCALE_M, aoi_area_km2=aoi_km2, scene_count=scene_count)       # raises if no usable pixels
+    result = AM.build_result(stats, scale_m=AM.SCALE_M, aoi_area_km2=aoi_km2, scene_count=scene_count)       # raises if there is no usable ground
 
-    for key in ("iron_oxide", "clay", "ferrous"):
+    for key in AM.INDICATORS:
         row = result["indicators"][key]
         lo, hi = row["p10"], row["p90"]
         row["display_stretch"] = f"{round(lo, 3)} to {round(hi, 3)} (AOI bare-ground 10th-90th percentile, display only)" if lo is not None and hi is not None else "n/a"
-        row["map_layer"] = _tile_layer(ratios[key], {"min": lo if lo is not None else 0.5, "max": hi if hi is not None else 2.0, "palette": ALT_PALETTE})
-    result["co_anomaly"]["map_layer"] = _tile_layer(co_flag.selfMask(), {"min": 0, "max": 1, "palette": ["#e31a1c"]}) if co_flag is not None else None
+        row["map_layer"] = _tile_layer(ratios[key], {"min": lo, "max": hi, "palette": ALT_PALETTE}) if (lo is not None and hi is not None and row["valid_area_km2"] is not None) else None
+    for lid, lens in result["lenses"].items():
+        lens["map_layer"] = _tile_layer(lens_flag[lid].selfMask(), {"min": 0, "max": 1, "palette": [ALT_FLAG_COLOR]}) if (lens["defined"] and lid in lens_flag) else None
     result["scene_provenance"] = _scene_provenance(region, start_date, end_date)
-    out_stack = stack.addBands(co_flag.rename("CO_ANOMALY")) if co_flag is not None else stack
+    out_stack = stack
+    for lid, f in lens_flag.items():
+        out_stack = out_stack.addBands(f.rename(f"VIEW_{lid.upper()}"))
     result["download_url"] = _download_url(out_stack, region, scale=AM.SCALE_M)
-    result["download_note"] = "GeoTIFF at 20 m: IRON_OXIDE, CLAY, FERROUS ratios and CO_ANOMALY (1 = flagged). Pixels that are not bare ground, or not clear, are no-data (never 0)."
+    result["download_note"] = ("GeoTIFF at 20 m: one band per indicator ratio (IRON_OXIDE, CLAY, FERROUS, QUARTZ, CARBONATE, MAFIC) and one 0/1 band per view (VIEW_...). "
+                               "Thermal layers are 100 m data resampled to 20 m. Pixels that are not bare ground, or not clear, are no-data (never 0).")
     result["method"] = (
-        f"Sentinel-2 SR Harmonized cloud-masked (SCL) median composite ({scene_count} scene(s)). Ratios B4/B2 (iron oxide), B11/B12 (clay) and experimental B8A/B11 (ferrous) on the composite, "
-        f"restricted to bare ground: NDVI < {AM.NDVI_MASK_MAX}, and not ESA WorldCover v200 built-up, snow/ice, water, wetland or mangrove. Each ratio is summarised at {AM.SCALE_M} m; a pixel is flagged when it is more than "
-        f"{AM.ANOMALY_SIGMA:g} AOI standard deviations above the AOI mean, and the combined flag needs both iron oxide and clay. Areas use Earth Engine pixelArea. "
-        "Thresholds are estimates, not calibrated against known deposits. Indicator only; no metal or ore is detected."
+        f"Sentinel-2 SR Harmonized cloud-masked (SCL) median composite ({scene_count} scene(s)): B4/B2 (iron oxide), B11/B12 (clay), experimental B8A/B11 (ferrous). "
+        "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003, 2000-2008 clear-sky mean, 100 m; not date-dependent): Ninomiya quartz index E11^2/(E10 x E12), carbonate index E13/E14 and "
+        "carbonate-corrected mafic index E12 x E14^3/E13^4. All layers are restricted to bare ground: "
+        f"NDVI < {AM.NDVI_MASK_MAX}, and not ESA WorldCover v200 built-up, snow/ice, water, wetland or mangrove. A pixel is flagged when it is more than {AM.ANOMALY_SIGMA:g} AOI standard deviations above that layer's AOI mean; "
+        "a view is flagged where all the layers it needs are flagged. Areas use Earth Engine pixelArea. Thresholds are estimates, not calibrated against known deposits. "
+        "Indicators only; no metal or ore is detected; commodity associations are general geology and were not tested here."
     )
     result["aoi_area_km2"] = aoi_km2
     return result
 
+
+def get_alteration_report_images(aoi: Dict, result: Dict[str, Any], start_date: str, end_date: str) -> List[Dict[str, Any]]:
+    """EVERY picture for the PDF: the natural-colour reference, each indicator layer, and each view's flag, all drawn over the natural-colour scene so masked ground is visible as masked.
+    Rebuilt from the stats already in `result` (no recomputation of the AOI statistics). An image that cannot be fetched is returned with bytes=None so the report can say so."""
+    from . import alteration_math as AM
+    region = _polygon_geometry(aoi)
+    composite, _scene_count, _ground, ratios = _alteration_layers(region, start_date, end_date)
+    under = composite.select(["B4", "B3", "B2"]).visualize(min=0, max=0.3)
+    ind = result.get("indicators") or {}
+    out: List[Dict[str, Any]] = [{"label": "Natural colour (reference)", "bytes": _fetch_thumb_bytes(under, region, {}),
+                                  "caption": "Sentinel-2 B4/B3/B2 median composite, stretch 0 to 0.3. The other pictures are drawn over this scene; where it shows through, that ground was masked or has no data."}]
+    for key, d in AM.INDICATORS.items():
+        row = ind.get(key) or {}
+        lo, hi = row.get("p10"), row.get("p90")
+        if lo is None or hi is None or row.get("valid_area_km2") is None:
+            out.append({"label": d["label"], "bytes": None, "caption": "not computed for this AOI"})
+            continue
+        img = ee.ImageCollection([under, ratios[key].visualize(min=lo, max=hi, palette=ALT_PALETTE)]).mosaic()
+        flagged = row.get("anomalous_area_km2")
+        cap = f"{d['formula']}; {row.get('source')}, {row.get('resolution_m')} m. Flagged (above 2 sigma): " + (f"{flagged:,.2f} km2" if flagged is not None else "not computed")
+        out.append({"label": d["label"], "bytes": _fetch_thumb_bytes(img, region, {}), "caption": cap,
+                    "legend": {"palette": ALT_PALETTE, "min": lo, "max": hi, "unit": "ratio (10th-90th percentile stretch)"}})
+    flags, lens_flag, _lv = _alteration_flags(ratios, ind)
+    for lid, lens in AM.LENSES.items():
+        row = (result.get("lenses") or {}).get(lid) or {}
+        if lid not in lens_flag or not row.get("defined"):
+            out.append({"label": f"View: {lens['label']}", "bytes": None, "caption": "not computed for this AOI"})
+            continue
+        img = ee.ImageCollection([under, lens_flag[lid].selfMask().visualize(palette=[ALT_FLAG_COLOR])]).mosaic()
+        a = row.get("area_km2")
+        cap = (f"Red = flagged ({a:,.2f} km2, {row['share_of_valid'] * 100:.1f}% of valid ground). Associated in general geology with: {lens['commodities']}. Indicator only." if a is not None else "not computed")
+        out.append({"label": f"View: {lens['label']}", "bytes": _fetch_thumb_bytes(img, region, {}), "caption": cap})
+    return out
 
 
 def get_report_thumbnail(tool: str, aoi: Dict, **params) -> Optional[bytes]:

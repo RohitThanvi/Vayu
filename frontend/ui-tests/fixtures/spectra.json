@@ -1019,21 +1019,27 @@
  },
  "alteration_ok": {
   "indicative_only": true,
-  "headline": "0.40 km2 (2.5% of the bare ground analysed) is unusually strong in both iron oxide and clay relative to the rest of this area. This is an indicator only, not evidence of any metal.",
+  "headline": "5 of 5 views flagged ground relative to the rest of this area; the largest share is Alteration system (iron oxide + clay) (0.20 km2, 1.2% of its valid ground). Indicators only: this is not evidence of any metal.",
   "indicators": {
    "iron_oxide": {
     "label": "Iron oxide ratio",
     "formula": "B4 / B2",
     "role": "primary",
+    "group": "Iron oxides",
     "interpretation": "Higher = redder surface relative to blue: more iron oxide (hematite, goethite) or iron-stained soil and rock. Iron oxide is also common in ordinary red soils and laterite.",
-    "mean": 1.2,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 1.0,
     "std": 0.1,
-    "p10": 1.1,
-    "p50": 1.2,
-    "p90": 1.3,
-    "anomalous_area_km2": 0.9,
-    "anomalous_share_of_valid": 0.0563,
+    "p10": 0.8,
+    "p50": 1.0,
+    "p90": 1.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/iron_oxide/{z}/{x}/{y}"
     },
@@ -1043,15 +1049,21 @@
     "label": "Clay / hydroxyl ratio",
     "formula": "B11 / B12",
     "role": "primary",
+    "group": "Clays and hydroxyl minerals",
     "interpretation": "Higher = stronger absorption near 2.2 micrometres: more clay or other hydroxyl-bearing minerals (clays, micas, alunite). Also high on some dry soils and spectrally similar surfaces.",
-    "mean": 1.5,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 2.0,
     "std": 0.2,
-    "p10": 1.2,
-    "p50": 1.5,
-    "p90": 1.8,
-    "anomalous_area_km2": 1.2,
-    "anomalous_share_of_valid": 0.075,
+    "p10": 1.8,
+    "p50": 2.0,
+    "p90": 2.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
     },
@@ -1061,42 +1073,219 @@
     "label": "Ferrous iron ratio (experimental)",
     "formula": "B8A / B11",
     "role": "experimental",
-    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of the combined flag.",
-    "mean": 1.0,
-    "std": 0.1,
-    "p10": 0.9,
-    "p50": 1.0,
-    "p90": 1.1,
-    "anomalous_area_km2": 0.7,
-    "anomalous_share_of_valid": 0.0437,
+    "group": "Iron oxides",
+    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of any view.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 3.0,
+    "std": 0.3,
+    "p10": 2.8,
+    "p50": 3.0,
+    "p90": 3.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
     },
     "display_stretch": "x"
+   },
+   "quartz": {
+    "label": "Silica (quartz) index",
+    "formula": "E11² / (E10 × E12)",
+    "role": "primary",
+    "group": "Silica",
+    "interpretation": "Higher = more quartz-like thermal emissivity (quartzite, quartz veins, silicified rock). Also high on quartz sand, dunes and granite, so it flags silica, not ore.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 4.0,
+    "std": 0.4,
+    "p10": 3.8,
+    "p50": 4.0,
+    "p90": 4.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/quartz/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "carbonate": {
+    "label": "Carbonate index",
+    "formula": "E13 / E14",
+    "role": "primary",
+    "group": "Carbonates",
+    "interpretation": "Higher = stronger calcite or dolomite signature (limestone, dolomite, marble, carbonate crusts such as caliche).",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 5.0,
+    "std": 0.5,
+    "p10": 4.8,
+    "p50": 5.0,
+    "p90": 5.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/carbonate/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "mafic": {
+    "label": "Mafic–ultramafic index (carbonate-corrected)",
+    "formula": "E12 × E14³ / E13⁴",
+    "role": "primary",
+    "group": "Mafic and ultramafic rock",
+    "interpretation": "Higher = lower silica content, i.e. more mafic or ultramafic rock (basalt, gabbro, peridotite, serpentinite). It falls as silica rises; the carbonate correction reduces, but does not remove, the effect of carbonates.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 6.0,
+    "std": 0.6,
+    "p10": 5.8,
+    "p50": 6.0,
+    "p90": 6.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/mafic/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
    }
   },
-  "co_anomaly": {
-   "area_km2": 0.4,
-   "share_of_valid": 0.025,
-   "definition": "iron oxide and clay ratios both more than 2 standard deviations above this AOI's mean (bare-ground pixels only)",
-   "map_layer": {
-    "tile_url": "https://tiles.example/co/{z}/{x}/{y}"
+  "lenses": {
+   "alteration_system": {
+    "label": "Alteration system (iron oxide + clay)",
+    "requires": [
+     "iron_oxide",
+     "clay"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio",
+     "Clay / hydroxyl ratio"
+    ],
+    "commodities": "Copper, gold, silver, molybdenum, lead-zinc: porphyry, epithermal and volcanic-hosted systems",
+    "basis": "Iron-oxide and clay/hydroxyl alteration together are the classic surface expression of hydrothermal alteration around these deposit types (Sentinel-2 case studies: ISPRS Annals X-5/W4 2025, Sci. Rep. 13:15058).",
+    "false_alarms": "Red soil and laterite, bright dry soil, mine tailings and quarries.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "both Iron oxide ratio and Clay / hydroxyl ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_alteration_system/{z}/{x}/{y}"
+    }
+   },
+   "iron_rich": {
+    "label": "Iron-rich surface",
+    "requires": [
+     "iron_oxide"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio"
+    ],
+    "commodities": "Iron ore; gossans over sulphide deposits (copper, lead, zinc, gold); laterite (bauxite, nickel laterite)",
+    "basis": "Iron oxides form caps over many deposits and make up iron ore and laterite (general geology). A single iron ratio cannot tell ore-related iron from ordinary iron-stained ground.",
+    "false_alarms": "Ordinary red soils, iron-stained sandstone, brick and roof material.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Iron oxide ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_iron_rich/{z}/{x}/{y}"
+    }
+   },
+   "silica_rich": {
+    "label": "Silica-rich rock",
+    "requires": [
+     "quartz"
+    ],
+    "requires_labels": [
+     "Silica (quartz) index"
+    ],
+    "commodities": "Quartz veins and silicified rock (gold, tungsten and tin in veins); also quartzite and sand",
+    "basis": "Ninomiya & Fu's Quartz Index highlights quartz-rich surfaces in thermal emissivity; silicification accompanies several gold systems (general geology).",
+    "false_alarms": "Quartz sand and dunes, quartzite and granite that carry no mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Silica (quartz) index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_silica_rich/{z}/{x}/{y}"
+    }
+   },
+   "mafic_ultramafic": {
+    "label": "Mafic–ultramafic rock",
+    "requires": [
+     "mafic"
+    ],
+    "requires_labels": [
+     "Mafic–ultramafic index (carbonate-corrected)"
+    ],
+    "commodities": "Chromite, nickel, platinum-group metals (hosted in mafic and ultramafic rock); source rock for nickel laterite",
+    "basis": "Ninomiya's Mafic Index maps mafic and ultramafic rock from thermal emissivity (applied to ultramafic belts on the Tibetan Plateau, Geosciences 6:39). These rocks host chromite, nickel and PGE (general geology).",
+    "false_alarms": "Carbonate-bearing surfaces (only partly corrected), basalt flows without mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Mafic–ultramafic index (carbonate-corrected) more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_mafic_ultramafic/{z}/{x}/{y}"
+    }
+   },
+   "carbonate_rock": {
+    "label": "Carbonate rock",
+    "requires": [
+     "carbonate"
+    ],
+    "requires_labels": [
+     "Carbonate index"
+    ],
+    "commodities": "Limestone and dolomite (cement, lime); host rock for carbonate-hosted lead-zinc",
+    "basis": "Ninomiya & Fu's Carbonate Index responds to calcite and dolomite absorption in ASTER band 14.",
+    "false_alarms": "Caliche and carbonate-rich soil crusts.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Carbonate index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_carbonate_rock/{z}/{x}/{y}"
+    }
    }
   },
   "anomaly_sigma": 2.0,
   "anomaly_sigma_note": "ESTIMATE, not calibrated on known deposits",
-  "valid_pixels_equivalent": 40000,
-  "valid_area_km2": 16.0,
-  "valid_fraction_of_aoi": 0.16,
+  "ground_pixels_equivalent": 40000,
+  "ground_area_km2": 16.0,
+  "ground_fraction_of_aoi": 0.16,
   "scale_m": 20,
   "scene_count": 9,
+  "not_covered": "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
   "caveats": [
-   "INDICATOR ONLY: this flags surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore; satellites see only the top of the surface.",
-   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters only as an anomaly, alongside clay, structure and the right rock.",
+   "INDICATORS ONLY: each layer flags surface that is spectrally unusual compared with the rest of this area. None of them detects metals or ore; satellites see only the top of the surface.",
+   "The commodity lists are general geological associations for each type of rock or alteration. They have not been tested by Vayu against any deposit, and one rock type hosts many commodities (and many barren areas).",
+   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters as an anomaly, alongside clay, rock type and structure.",
    "Soil, vegetation, laterite or sediment cover hides what is below. No flag does not mean nothing is there; a flag does not mean something is.",
-   "Known false alarms: bright dry soils, salt and carbonate crusts, mine tailings and quarries, and some roofs and roads (built-up land is masked, but small structures remain).",
+   "Thermal layers (silica, carbonate, mafic) come from a fixed 2000-2008 average at 100 m, so they cannot show recent changes and are blocky next to the 20 m Sentinel-2 layers. They respond to surface cover, weathering and dust as well as rock.",
    "Anomalies are relative to this AOI only: they are z-scores against its own bare-ground pixels, so drawing a bigger or different area changes which pixels are flagged. The 2-sigma threshold is an ESTIMATE, not calibrated on known deposits.",
+   "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
    "Nothing here is checked against deposits. Confirming anything needs geology maps, structure and ground sampling."
   ],
   "scene_provenance": [
@@ -1108,26 +1297,32 @@
   ],
   "download_url": "https://example/dl.tif",
   "download_note": "n",
-  "method": "Sentinel-2 method text.",
+  "method": "Mineral method text.",
   "aoi_area_km2": 100.0
  },
  "alteration_nostd": {
   "indicative_only": true,
-  "headline": "The combined iron-oxide and clay flag could not be computed for this area (see the notes).",
+  "headline": "4 of 4 views flagged ground relative to the rest of this area; the largest share is Iron-rich surface (0.20 km2, 1.2% of its valid ground). Indicators only: this is not evidence of any metal.",
   "indicators": {
    "iron_oxide": {
     "label": "Iron oxide ratio",
     "formula": "B4 / B2",
     "role": "primary",
+    "group": "Iron oxides",
     "interpretation": "Higher = redder surface relative to blue: more iron oxide (hematite, goethite) or iron-stained soil and rock. Iron oxide is also common in ordinary red soils and laterite.",
-    "mean": 1.2,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 1.0,
     "std": 0.1,
-    "p10": 1.1,
-    "p50": 1.2,
-    "p90": 1.3,
-    "anomalous_area_km2": 0.9,
-    "anomalous_share_of_valid": 0.0563,
+    "p10": 0.8,
+    "p50": 1.0,
+    "p90": 1.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/iron_oxide/{z}/{x}/{y}"
     },
@@ -1137,15 +1332,21 @@
     "label": "Clay / hydroxyl ratio",
     "formula": "B11 / B12",
     "role": "primary",
+    "group": "Clays and hydroxyl minerals",
     "interpretation": "Higher = stronger absorption near 2.2 micrometres: more clay or other hydroxyl-bearing minerals (clays, micas, alunite). Also high on some dry soils and spectrally similar surfaces.",
-    "mean": 1.5,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 2.0,
     "std": 0.0,
-    "p10": 1.2,
-    "p50": 1.5,
-    "p90": 1.8,
+    "p10": 1.8,
+    "p50": 2.0,
+    "p90": 2.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": false,
     "anomalous_area_km2": null,
     "anomalous_share_of_valid": null,
-    "anomaly_defined": false,
     "map_layer": {
      "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
     },
@@ -1155,41 +1356,218 @@
     "label": "Ferrous iron ratio (experimental)",
     "formula": "B8A / B11",
     "role": "experimental",
-    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of the combined flag.",
-    "mean": 1.0,
-    "std": 0.1,
-    "p10": 0.9,
-    "p50": 1.0,
-    "p90": 1.1,
-    "anomalous_area_km2": 0.7,
-    "anomalous_share_of_valid": 0.0437,
+    "group": "Iron oxides",
+    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of any view.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 3.0,
+    "std": 0.3,
+    "p10": 2.8,
+    "p50": 3.0,
+    "p90": 3.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
     },
     "display_stretch": "x"
+   },
+   "quartz": {
+    "label": "Silica (quartz) index",
+    "formula": "E11² / (E10 × E12)",
+    "role": "primary",
+    "group": "Silica",
+    "interpretation": "Higher = more quartz-like thermal emissivity (quartzite, quartz veins, silicified rock). Also high on quartz sand, dunes and granite, so it flags silica, not ore.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 4.0,
+    "std": 0.4,
+    "p10": 3.8,
+    "p50": 4.0,
+    "p90": 4.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/quartz/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "carbonate": {
+    "label": "Carbonate index",
+    "formula": "E13 / E14",
+    "role": "primary",
+    "group": "Carbonates",
+    "interpretation": "Higher = stronger calcite or dolomite signature (limestone, dolomite, marble, carbonate crusts such as caliche).",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 5.0,
+    "std": 0.5,
+    "p10": 4.8,
+    "p50": 5.0,
+    "p90": 5.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/carbonate/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "mafic": {
+    "label": "Mafic–ultramafic index (carbonate-corrected)",
+    "formula": "E12 × E14³ / E13⁴",
+    "role": "primary",
+    "group": "Mafic and ultramafic rock",
+    "interpretation": "Higher = lower silica content, i.e. more mafic or ultramafic rock (basalt, gabbro, peridotite, serpentinite). It falls as silica rises; the carbonate correction reduces, but does not remove, the effect of carbonates.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 6.0,
+    "std": 0.6,
+    "p10": 5.8,
+    "p50": 6.0,
+    "p90": 6.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/mafic/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
    }
   },
-  "co_anomaly": {
-   "area_km2": null,
-   "share_of_valid": null,
-   "definition": "iron oxide and clay ratios both more than 2 standard deviations above this AOI's mean (bare-ground pixels only)",
-   "map_layer": null
+  "lenses": {
+   "alteration_system": {
+    "label": "Alteration system (iron oxide + clay)",
+    "requires": [
+     "iron_oxide",
+     "clay"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio",
+     "Clay / hydroxyl ratio"
+    ],
+    "commodities": "Copper, gold, silver, molybdenum, lead-zinc: porphyry, epithermal and volcanic-hosted systems",
+    "basis": "Iron-oxide and clay/hydroxyl alteration together are the classic surface expression of hydrothermal alteration around these deposit types (Sentinel-2 case studies: ISPRS Annals X-5/W4 2025, Sci. Rep. 13:15058).",
+    "false_alarms": "Red soil and laterite, bright dry soil, mine tailings and quarries.",
+    "defined": false,
+    "area_km2": null,
+    "valid_area_km2": null,
+    "share_of_valid": null,
+    "definition": "both Iron oxide ratio and Clay / hydroxyl ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": null
+   },
+   "iron_rich": {
+    "label": "Iron-rich surface",
+    "requires": [
+     "iron_oxide"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio"
+    ],
+    "commodities": "Iron ore; gossans over sulphide deposits (copper, lead, zinc, gold); laterite (bauxite, nickel laterite)",
+    "basis": "Iron oxides form caps over many deposits and make up iron ore and laterite (general geology). A single iron ratio cannot tell ore-related iron from ordinary iron-stained ground.",
+    "false_alarms": "Ordinary red soils, iron-stained sandstone, brick and roof material.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Iron oxide ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_iron_rich/{z}/{x}/{y}"
+    }
+   },
+   "silica_rich": {
+    "label": "Silica-rich rock",
+    "requires": [
+     "quartz"
+    ],
+    "requires_labels": [
+     "Silica (quartz) index"
+    ],
+    "commodities": "Quartz veins and silicified rock (gold, tungsten and tin in veins); also quartzite and sand",
+    "basis": "Ninomiya & Fu's Quartz Index highlights quartz-rich surfaces in thermal emissivity; silicification accompanies several gold systems (general geology).",
+    "false_alarms": "Quartz sand and dunes, quartzite and granite that carry no mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Silica (quartz) index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_silica_rich/{z}/{x}/{y}"
+    }
+   },
+   "mafic_ultramafic": {
+    "label": "Mafic–ultramafic rock",
+    "requires": [
+     "mafic"
+    ],
+    "requires_labels": [
+     "Mafic–ultramafic index (carbonate-corrected)"
+    ],
+    "commodities": "Chromite, nickel, platinum-group metals (hosted in mafic and ultramafic rock); source rock for nickel laterite",
+    "basis": "Ninomiya's Mafic Index maps mafic and ultramafic rock from thermal emissivity (applied to ultramafic belts on the Tibetan Plateau, Geosciences 6:39). These rocks host chromite, nickel and PGE (general geology).",
+    "false_alarms": "Carbonate-bearing surfaces (only partly corrected), basalt flows without mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Mafic–ultramafic index (carbonate-corrected) more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_mafic_ultramafic/{z}/{x}/{y}"
+    }
+   },
+   "carbonate_rock": {
+    "label": "Carbonate rock",
+    "requires": [
+     "carbonate"
+    ],
+    "requires_labels": [
+     "Carbonate index"
+    ],
+    "commodities": "Limestone and dolomite (cement, lime); host rock for carbonate-hosted lead-zinc",
+    "basis": "Ninomiya & Fu's Carbonate Index responds to calcite and dolomite absorption in ASTER band 14.",
+    "false_alarms": "Caliche and carbonate-rich soil crusts.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Carbonate index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_carbonate_rock/{z}/{x}/{y}"
+    }
+   }
   },
   "anomaly_sigma": 2.0,
   "anomaly_sigma_note": "ESTIMATE, not calibrated on known deposits",
-  "valid_pixels_equivalent": 40000,
-  "valid_area_km2": 16.0,
-  "valid_fraction_of_aoi": 0.16,
+  "ground_pixels_equivalent": 40000,
+  "ground_area_km2": 16.0,
+  "ground_fraction_of_aoi": 0.16,
   "scale_m": 20,
   "scene_count": 9,
+  "not_covered": "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
   "caveats": [
-   "Clay / hydroxyl ratio shows no variation (or could not be summarised) across the valid pixels, so no anomaly is defined for it and the combined flag is not reported.",
-   "INDICATOR ONLY: this flags surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore; satellites see only the top of the surface.",
-   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters only as an anomaly, alongside clay, structure and the right rock.",
+   "Clay / hydroxyl ratio shows no variation across its valid pixels, so no anomaly is defined for it and any view that needs it is not reported.",
+   "INDICATORS ONLY: each layer flags surface that is spectrally unusual compared with the rest of this area. None of them detects metals or ore; satellites see only the top of the surface.",
+   "The commodity lists are general geological associations for each type of rock or alteration. They have not been tested by Vayu against any deposit, and one rock type hosts many commodities (and many barren areas).",
+   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters as an anomaly, alongside clay, rock type and structure.",
    "Soil, vegetation, laterite or sediment cover hides what is below. No flag does not mean nothing is there; a flag does not mean something is.",
-   "Known false alarms: bright dry soils, salt and carbonate crusts, mine tailings and quarries, and some roofs and roads (built-up land is masked, but small structures remain).",
+   "Thermal layers (silica, carbonate, mafic) come from a fixed 2000-2008 average at 100 m, so they cannot show recent changes and are blocky next to the 20 m Sentinel-2 layers. They respond to surface cover, weathering and dust as well as rock.",
    "Anomalies are relative to this AOI only: they are z-scores against its own bare-ground pixels, so drawing a bigger or different area changes which pixels are flagged. The 2-sigma threshold is an ESTIMATE, not calibrated on known deposits.",
+   "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
    "Nothing here is checked against deposits. Confirming anything needs geology maps, structure and ground sampling."
   ],
   "scene_provenance": [
@@ -1201,26 +1579,32 @@
   ],
   "download_url": "https://example/dl.tif",
   "download_note": "n",
-  "method": "Sentinel-2 method text.",
+  "method": "Mineral method text.",
   "aoi_area_km2": 100.0
  },
  "alteration_zero": {
   "indicative_only": true,
-  "headline": "No pixels were flagged in both iron oxide and clay relative to the rest of this area's bare ground.",
+  "headline": "None of the 5 views that could be computed flagged any ground relative to the rest of this area's bare ground. Indicators only; no metal or ore is detected.",
   "indicators": {
    "iron_oxide": {
     "label": "Iron oxide ratio",
     "formula": "B4 / B2",
     "role": "primary",
+    "group": "Iron oxides",
     "interpretation": "Higher = redder surface relative to blue: more iron oxide (hematite, goethite) or iron-stained soil and rock. Iron oxide is also common in ordinary red soils and laterite.",
-    "mean": 1.2,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 1.0,
     "std": 0.1,
-    "p10": 1.1,
-    "p50": 1.2,
-    "p90": 1.3,
+    "p10": 0.8,
+    "p50": 1.0,
+    "p90": 1.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
     "anomalous_area_km2": 0.0,
     "anomalous_share_of_valid": 0.0,
-    "anomaly_defined": true,
     "map_layer": {
      "tile_url": "https://tiles.example/iron_oxide/{z}/{x}/{y}"
     },
@@ -1230,15 +1614,21 @@
     "label": "Clay / hydroxyl ratio",
     "formula": "B11 / B12",
     "role": "primary",
+    "group": "Clays and hydroxyl minerals",
     "interpretation": "Higher = stronger absorption near 2.2 micrometres: more clay or other hydroxyl-bearing minerals (clays, micas, alunite). Also high on some dry soils and spectrally similar surfaces.",
-    "mean": 1.5,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 2.0,
     "std": 0.2,
-    "p10": 1.2,
-    "p50": 1.5,
-    "p90": 1.8,
+    "p10": 1.8,
+    "p50": 2.0,
+    "p90": 2.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
     "anomalous_area_km2": 0.0,
     "anomalous_share_of_valid": 0.0,
-    "anomaly_defined": true,
     "map_layer": {
      "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
     },
@@ -1248,42 +1638,219 @@
     "label": "Ferrous iron ratio (experimental)",
     "formula": "B8A / B11",
     "role": "experimental",
-    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of the combined flag.",
-    "mean": 1.0,
-    "std": 0.1,
-    "p10": 0.9,
-    "p50": 1.0,
-    "p90": 1.1,
+    "group": "Iron oxides",
+    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of any view.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 3.0,
+    "std": 0.3,
+    "p10": 2.8,
+    "p50": 3.0,
+    "p90": 3.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
     "anomalous_area_km2": 0.0,
     "anomalous_share_of_valid": 0.0,
-    "anomaly_defined": true,
     "map_layer": {
      "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
     },
     "display_stretch": "x"
+   },
+   "quartz": {
+    "label": "Silica (quartz) index",
+    "formula": "E11² / (E10 × E12)",
+    "role": "primary",
+    "group": "Silica",
+    "interpretation": "Higher = more quartz-like thermal emissivity (quartzite, quartz veins, silicified rock). Also high on quartz sand, dunes and granite, so it flags silica, not ore.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 4.0,
+    "std": 0.4,
+    "p10": 3.8,
+    "p50": 4.0,
+    "p90": 4.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.0,
+    "anomalous_share_of_valid": 0.0,
+    "map_layer": {
+     "tile_url": "https://tiles.example/quartz/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "carbonate": {
+    "label": "Carbonate index",
+    "formula": "E13 / E14",
+    "role": "primary",
+    "group": "Carbonates",
+    "interpretation": "Higher = stronger calcite or dolomite signature (limestone, dolomite, marble, carbonate crusts such as caliche).",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 5.0,
+    "std": 0.5,
+    "p10": 4.8,
+    "p50": 5.0,
+    "p90": 5.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.0,
+    "anomalous_share_of_valid": 0.0,
+    "map_layer": {
+     "tile_url": "https://tiles.example/carbonate/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "mafic": {
+    "label": "Mafic–ultramafic index (carbonate-corrected)",
+    "formula": "E12 × E14³ / E13⁴",
+    "role": "primary",
+    "group": "Mafic and ultramafic rock",
+    "interpretation": "Higher = lower silica content, i.e. more mafic or ultramafic rock (basalt, gabbro, peridotite, serpentinite). It falls as silica rises; the carbonate correction reduces, but does not remove, the effect of carbonates.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 6.0,
+    "std": 0.6,
+    "p10": 5.8,
+    "p50": 6.0,
+    "p90": 6.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.0,
+    "anomalous_share_of_valid": 0.0,
+    "map_layer": {
+     "tile_url": "https://tiles.example/mafic/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
    }
   },
-  "co_anomaly": {
-   "area_km2": 0.0,
-   "share_of_valid": 0.0,
-   "definition": "iron oxide and clay ratios both more than 2 standard deviations above this AOI's mean (bare-ground pixels only)",
-   "map_layer": {
-    "tile_url": "https://tiles.example/co/{z}/{x}/{y}"
+  "lenses": {
+   "alteration_system": {
+    "label": "Alteration system (iron oxide + clay)",
+    "requires": [
+     "iron_oxide",
+     "clay"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio",
+     "Clay / hydroxyl ratio"
+    ],
+    "commodities": "Copper, gold, silver, molybdenum, lead-zinc: porphyry, epithermal and volcanic-hosted systems",
+    "basis": "Iron-oxide and clay/hydroxyl alteration together are the classic surface expression of hydrothermal alteration around these deposit types (Sentinel-2 case studies: ISPRS Annals X-5/W4 2025, Sci. Rep. 13:15058).",
+    "false_alarms": "Red soil and laterite, bright dry soil, mine tailings and quarries.",
+    "defined": true,
+    "area_km2": 0.0,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0,
+    "definition": "both Iron oxide ratio and Clay / hydroxyl ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_alteration_system/{z}/{x}/{y}"
+    }
+   },
+   "iron_rich": {
+    "label": "Iron-rich surface",
+    "requires": [
+     "iron_oxide"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio"
+    ],
+    "commodities": "Iron ore; gossans over sulphide deposits (copper, lead, zinc, gold); laterite (bauxite, nickel laterite)",
+    "basis": "Iron oxides form caps over many deposits and make up iron ore and laterite (general geology). A single iron ratio cannot tell ore-related iron from ordinary iron-stained ground.",
+    "false_alarms": "Ordinary red soils, iron-stained sandstone, brick and roof material.",
+    "defined": true,
+    "area_km2": 0.0,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0,
+    "definition": "Iron oxide ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_iron_rich/{z}/{x}/{y}"
+    }
+   },
+   "silica_rich": {
+    "label": "Silica-rich rock",
+    "requires": [
+     "quartz"
+    ],
+    "requires_labels": [
+     "Silica (quartz) index"
+    ],
+    "commodities": "Quartz veins and silicified rock (gold, tungsten and tin in veins); also quartzite and sand",
+    "basis": "Ninomiya & Fu's Quartz Index highlights quartz-rich surfaces in thermal emissivity; silicification accompanies several gold systems (general geology).",
+    "false_alarms": "Quartz sand and dunes, quartzite and granite that carry no mineralisation.",
+    "defined": true,
+    "area_km2": 0.0,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0,
+    "definition": "Silica (quartz) index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_silica_rich/{z}/{x}/{y}"
+    }
+   },
+   "mafic_ultramafic": {
+    "label": "Mafic–ultramafic rock",
+    "requires": [
+     "mafic"
+    ],
+    "requires_labels": [
+     "Mafic–ultramafic index (carbonate-corrected)"
+    ],
+    "commodities": "Chromite, nickel, platinum-group metals (hosted in mafic and ultramafic rock); source rock for nickel laterite",
+    "basis": "Ninomiya's Mafic Index maps mafic and ultramafic rock from thermal emissivity (applied to ultramafic belts on the Tibetan Plateau, Geosciences 6:39). These rocks host chromite, nickel and PGE (general geology).",
+    "false_alarms": "Carbonate-bearing surfaces (only partly corrected), basalt flows without mineralisation.",
+    "defined": true,
+    "area_km2": 0.0,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0,
+    "definition": "Mafic–ultramafic index (carbonate-corrected) more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_mafic_ultramafic/{z}/{x}/{y}"
+    }
+   },
+   "carbonate_rock": {
+    "label": "Carbonate rock",
+    "requires": [
+     "carbonate"
+    ],
+    "requires_labels": [
+     "Carbonate index"
+    ],
+    "commodities": "Limestone and dolomite (cement, lime); host rock for carbonate-hosted lead-zinc",
+    "basis": "Ninomiya & Fu's Carbonate Index responds to calcite and dolomite absorption in ASTER band 14.",
+    "false_alarms": "Caliche and carbonate-rich soil crusts.",
+    "defined": true,
+    "area_km2": 0.0,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0,
+    "definition": "Carbonate index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_carbonate_rock/{z}/{x}/{y}"
+    }
    }
   },
   "anomaly_sigma": 2.0,
   "anomaly_sigma_note": "ESTIMATE, not calibrated on known deposits",
-  "valid_pixels_equivalent": 40000,
-  "valid_area_km2": 16.0,
-  "valid_fraction_of_aoi": 0.16,
+  "ground_pixels_equivalent": 40000,
+  "ground_area_km2": 16.0,
+  "ground_fraction_of_aoi": 0.16,
   "scale_m": 20,
   "scene_count": 9,
+  "not_covered": "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
   "caveats": [
-   "INDICATOR ONLY: this flags surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore; satellites see only the top of the surface.",
-   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters only as an anomaly, alongside clay, structure and the right rock.",
+   "INDICATORS ONLY: each layer flags surface that is spectrally unusual compared with the rest of this area. None of them detects metals or ore; satellites see only the top of the surface.",
+   "The commodity lists are general geological associations for each type of rock or alteration. They have not been tested by Vayu against any deposit, and one rock type hosts many commodities (and many barren areas).",
+   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters as an anomaly, alongside clay, rock type and structure.",
    "Soil, vegetation, laterite or sediment cover hides what is below. No flag does not mean nothing is there; a flag does not mean something is.",
-   "Known false alarms: bright dry soils, salt and carbonate crusts, mine tailings and quarries, and some roofs and roads (built-up land is masked, but small structures remain).",
+   "Thermal layers (silica, carbonate, mafic) come from a fixed 2000-2008 average at 100 m, so they cannot show recent changes and are blocky next to the 20 m Sentinel-2 layers. They respond to surface cover, weathering and dust as well as rock.",
    "Anomalies are relative to this AOI only: they are z-scores against its own bare-ground pixels, so drawing a bigger or different area changes which pixels are flagged. The 2-sigma threshold is an ESTIMATE, not calibrated on known deposits.",
+   "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
    "Nothing here is checked against deposits. Confirming anything needs geology maps, structure and ground sampling."
   ],
   "scene_provenance": [
@@ -1295,26 +1862,32 @@
   ],
   "download_url": "https://example/dl.tif",
   "download_note": "n",
-  "method": "Sentinel-2 method text.",
+  "method": "Mineral method text.",
   "aoi_area_km2": 100.0
  },
  "alteration_lowground": {
   "indicative_only": true,
-  "headline": "0.40 km2 (10.0% of the bare ground analysed) is unusually strong in both iron oxide and clay relative to the rest of this area. This is an indicator only, not evidence of any metal.",
+  "headline": "5 of 5 views flagged ground relative to the rest of this area; the largest share is Alteration system (iron oxide + clay) (0.20 km2, 5.0% of its valid ground). Indicators only: this is not evidence of any metal.",
   "indicators": {
    "iron_oxide": {
     "label": "Iron oxide ratio",
     "formula": "B4 / B2",
     "role": "primary",
+    "group": "Iron oxides",
     "interpretation": "Higher = redder surface relative to blue: more iron oxide (hematite, goethite) or iron-stained soil and rock. Iron oxide is also common in ordinary red soils and laterite.",
-    "mean": 1.2,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 1.0,
     "std": 0.1,
-    "p10": 1.1,
-    "p50": 1.2,
-    "p90": 1.3,
-    "anomalous_area_km2": 0.9,
-    "anomalous_share_of_valid": 0.225,
+    "p10": 0.8,
+    "p50": 1.0,
+    "p90": 1.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
     "map_layer": {
      "tile_url": "https://tiles.example/iron_oxide/{z}/{x}/{y}"
     },
@@ -1324,15 +1897,21 @@
     "label": "Clay / hydroxyl ratio",
     "formula": "B11 / B12",
     "role": "primary",
+    "group": "Clays and hydroxyl minerals",
     "interpretation": "Higher = stronger absorption near 2.2 micrometres: more clay or other hydroxyl-bearing minerals (clays, micas, alunite). Also high on some dry soils and spectrally similar surfaces.",
-    "mean": 1.5,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 2.0,
     "std": 0.2,
-    "p10": 1.2,
-    "p50": 1.5,
-    "p90": 1.8,
-    "anomalous_area_km2": 1.2,
-    "anomalous_share_of_valid": 0.3,
+    "p10": 1.8,
+    "p50": 2.0,
+    "p90": 2.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
     "map_layer": {
      "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
     },
@@ -1342,43 +1921,220 @@
     "label": "Ferrous iron ratio (experimental)",
     "formula": "B8A / B11",
     "role": "experimental",
-    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of the combined flag.",
-    "mean": 1.0,
-    "std": 0.1,
-    "p10": 0.9,
-    "p50": 1.0,
-    "p90": 1.1,
-    "anomalous_area_km2": 0.7,
-    "anomalous_share_of_valid": 0.175,
+    "group": "Iron oxides",
+    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of any view.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 3.0,
+    "std": 0.3,
+    "p10": 2.8,
+    "p50": 3.0,
+    "p90": 3.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
     "map_layer": {
      "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
     },
     "display_stretch": "x"
+   },
+   "quartz": {
+    "label": "Silica (quartz) index",
+    "formula": "E11² / (E10 × E12)",
+    "role": "primary",
+    "group": "Silica",
+    "interpretation": "Higher = more quartz-like thermal emissivity (quartzite, quartz veins, silicified rock). Also high on quartz sand, dunes and granite, so it flags silica, not ore.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 4.0,
+    "std": 0.4,
+    "p10": 3.8,
+    "p50": 4.0,
+    "p90": 4.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
+    "map_layer": {
+     "tile_url": "https://tiles.example/quartz/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "carbonate": {
+    "label": "Carbonate index",
+    "formula": "E13 / E14",
+    "role": "primary",
+    "group": "Carbonates",
+    "interpretation": "Higher = stronger calcite or dolomite signature (limestone, dolomite, marble, carbonate crusts such as caliche).",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 5.0,
+    "std": 0.5,
+    "p10": 4.8,
+    "p50": 5.0,
+    "p90": 5.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
+    "map_layer": {
+     "tile_url": "https://tiles.example/carbonate/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "mafic": {
+    "label": "Mafic–ultramafic index (carbonate-corrected)",
+    "formula": "E12 × E14³ / E13⁴",
+    "role": "primary",
+    "group": "Mafic and ultramafic rock",
+    "interpretation": "Higher = lower silica content, i.e. more mafic or ultramafic rock (basalt, gabbro, peridotite, serpentinite). It falls as silica rises; the carbonate correction reduces, but does not remove, the effect of carbonates.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 6.0,
+    "std": 0.6,
+    "p10": 5.8,
+    "p50": 6.0,
+    "p90": 6.2,
+    "valid_area_km2": 4.0,
+    "valid_fraction_of_aoi": 0.04,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.125,
+    "map_layer": {
+     "tile_url": "https://tiles.example/mafic/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
    }
   },
-  "co_anomaly": {
-   "area_km2": 0.4,
-   "share_of_valid": 0.1,
-   "definition": "iron oxide and clay ratios both more than 2 standard deviations above this AOI's mean (bare-ground pixels only)",
-   "map_layer": {
-    "tile_url": "https://tiles.example/co/{z}/{x}/{y}"
+  "lenses": {
+   "alteration_system": {
+    "label": "Alteration system (iron oxide + clay)",
+    "requires": [
+     "iron_oxide",
+     "clay"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio",
+     "Clay / hydroxyl ratio"
+    ],
+    "commodities": "Copper, gold, silver, molybdenum, lead-zinc: porphyry, epithermal and volcanic-hosted systems",
+    "basis": "Iron-oxide and clay/hydroxyl alteration together are the classic surface expression of hydrothermal alteration around these deposit types (Sentinel-2 case studies: ISPRS Annals X-5/W4 2025, Sci. Rep. 13:15058).",
+    "false_alarms": "Red soil and laterite, bright dry soil, mine tailings and quarries.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 4.0,
+    "share_of_valid": 0.05,
+    "definition": "both Iron oxide ratio and Clay / hydroxyl ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_alteration_system/{z}/{x}/{y}"
+    }
+   },
+   "iron_rich": {
+    "label": "Iron-rich surface",
+    "requires": [
+     "iron_oxide"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio"
+    ],
+    "commodities": "Iron ore; gossans over sulphide deposits (copper, lead, zinc, gold); laterite (bauxite, nickel laterite)",
+    "basis": "Iron oxides form caps over many deposits and make up iron ore and laterite (general geology). A single iron ratio cannot tell ore-related iron from ordinary iron-stained ground.",
+    "false_alarms": "Ordinary red soils, iron-stained sandstone, brick and roof material.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 4.0,
+    "share_of_valid": 0.05,
+    "definition": "Iron oxide ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_iron_rich/{z}/{x}/{y}"
+    }
+   },
+   "silica_rich": {
+    "label": "Silica-rich rock",
+    "requires": [
+     "quartz"
+    ],
+    "requires_labels": [
+     "Silica (quartz) index"
+    ],
+    "commodities": "Quartz veins and silicified rock (gold, tungsten and tin in veins); also quartzite and sand",
+    "basis": "Ninomiya & Fu's Quartz Index highlights quartz-rich surfaces in thermal emissivity; silicification accompanies several gold systems (general geology).",
+    "false_alarms": "Quartz sand and dunes, quartzite and granite that carry no mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 4.0,
+    "share_of_valid": 0.05,
+    "definition": "Silica (quartz) index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_silica_rich/{z}/{x}/{y}"
+    }
+   },
+   "mafic_ultramafic": {
+    "label": "Mafic–ultramafic rock",
+    "requires": [
+     "mafic"
+    ],
+    "requires_labels": [
+     "Mafic–ultramafic index (carbonate-corrected)"
+    ],
+    "commodities": "Chromite, nickel, platinum-group metals (hosted in mafic and ultramafic rock); source rock for nickel laterite",
+    "basis": "Ninomiya's Mafic Index maps mafic and ultramafic rock from thermal emissivity (applied to ultramafic belts on the Tibetan Plateau, Geosciences 6:39). These rocks host chromite, nickel and PGE (general geology).",
+    "false_alarms": "Carbonate-bearing surfaces (only partly corrected), basalt flows without mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 4.0,
+    "share_of_valid": 0.05,
+    "definition": "Mafic–ultramafic index (carbonate-corrected) more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_mafic_ultramafic/{z}/{x}/{y}"
+    }
+   },
+   "carbonate_rock": {
+    "label": "Carbonate rock",
+    "requires": [
+     "carbonate"
+    ],
+    "requires_labels": [
+     "Carbonate index"
+    ],
+    "commodities": "Limestone and dolomite (cement, lime); host rock for carbonate-hosted lead-zinc",
+    "basis": "Ninomiya & Fu's Carbonate Index responds to calcite and dolomite absorption in ASTER band 14.",
+    "false_alarms": "Caliche and carbonate-rich soil crusts.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 4.0,
+    "share_of_valid": 0.05,
+    "definition": "Carbonate index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_carbonate_rock/{z}/{x}/{y}"
+    }
    }
   },
   "anomaly_sigma": 2.0,
   "anomaly_sigma_note": "ESTIMATE, not calibrated on known deposits",
-  "valid_pixels_equivalent": 10000,
-  "valid_area_km2": 4.0,
-  "valid_fraction_of_aoi": 0.04,
+  "ground_pixels_equivalent": 10000,
+  "ground_area_km2": 4.0,
+  "ground_fraction_of_aoi": 0.04,
   "scale_m": 20,
   "scene_count": 9,
+  "not_covered": "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
   "caveats": [
    "Only 4.0% of this AOI is bare enough to analyse (the rest is vegetation, water, built-up, snow or cloud), so these numbers describe a small part of it.",
-   "INDICATOR ONLY: this flags surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore; satellites see only the top of the surface.",
-   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters only as an anomaly, alongside clay, structure and the right rock.",
+   "INDICATORS ONLY: each layer flags surface that is spectrally unusual compared with the rest of this area. None of them detects metals or ore; satellites see only the top of the surface.",
+   "The commodity lists are general geological associations for each type of rock or alteration. They have not been tested by Vayu against any deposit, and one rock type hosts many commodities (and many barren areas).",
+   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters as an anomaly, alongside clay, rock type and structure.",
    "Soil, vegetation, laterite or sediment cover hides what is below. No flag does not mean nothing is there; a flag does not mean something is.",
-   "Known false alarms: bright dry soils, salt and carbonate crusts, mine tailings and quarries, and some roofs and roads (built-up land is masked, but small structures remain).",
+   "Thermal layers (silica, carbonate, mafic) come from a fixed 2000-2008 average at 100 m, so they cannot show recent changes and are blocky next to the 20 m Sentinel-2 layers. They respond to surface cover, weathering and dust as well as rock.",
    "Anomalies are relative to this AOI only: they are z-scores against its own bare-ground pixels, so drawing a bigger or different area changes which pixels are flagged. The 2-sigma threshold is an ESTIMATE, not calibrated on known deposits.",
+   "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
    "Nothing here is checked against deposits. Confirming anything needs geology maps, structure and ground sampling."
   ],
   "scene_provenance": [
@@ -1390,26 +2146,32 @@
   ],
   "download_url": "https://example/dl.tif",
   "download_note": "n",
-  "method": "Sentinel-2 method text.",
+  "method": "Mineral method text.",
   "aoi_area_km2": 100.0
  },
- "alteration_nullstats": {
+ "alteration_nodata": {
   "indicative_only": true,
-  "headline": "0.40 km2 (2.5% of the bare ground analysed) is unusually strong in both iron oxide and clay relative to the rest of this area. This is an indicator only, not evidence of any metal.",
+  "headline": "3 of 3 views flagged ground relative to the rest of this area; the largest share is Alteration system (iron oxide + clay) (0.20 km2, 1.2% of its valid ground). Indicators only: this is not evidence of any metal.",
   "indicators": {
    "iron_oxide": {
     "label": "Iron oxide ratio",
     "formula": "B4 / B2",
     "role": "primary",
+    "group": "Iron oxides",
     "interpretation": "Higher = redder surface relative to blue: more iron oxide (hematite, goethite) or iron-stained soil and rock. Iron oxide is also common in ordinary red soils and laterite.",
-    "mean": 1.2,
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 1.0,
     "std": 0.1,
-    "p10": 1.1,
-    "p50": 1.2,
-    "p90": 1.3,
-    "anomalous_area_km2": 0.9,
-    "anomalous_share_of_valid": 0.0563,
+    "p10": 0.8,
+    "p50": 1.0,
+    "p90": 1.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
      "tile_url": "https://tiles.example/iron_oxide/{z}/{x}/{y}"
     },
@@ -1419,58 +2181,237 @@
     "label": "Clay / hydroxyl ratio",
     "formula": "B11 / B12",
     "role": "primary",
+    "group": "Clays and hydroxyl minerals",
     "interpretation": "Higher = stronger absorption near 2.2 micrometres: more clay or other hydroxyl-bearing minerals (clays, micas, alunite). Also high on some dry soils and spectrally similar surfaces.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 2.0,
+    "std": 0.2,
+    "p10": 1.8,
+    "p50": 2.0,
+    "p90": 2.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "ferrous": {
+    "label": "Ferrous iron ratio (experimental)",
+    "formula": "B8A / B11",
+    "role": "experimental",
+    "group": "Iron oxides",
+    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of any view.",
+    "source": "Sentinel-2 SR Harmonized",
+    "resolution_m": 20,
+    "temporal_basis": "the chosen date window (cloud-masked median)",
+    "mean": 3.0,
+    "std": 0.3,
+    "p10": 2.8,
+    "p50": 3.0,
+    "p90": 3.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
+    "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
+    "map_layer": {
+     "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
+    },
+    "display_stretch": "x"
+   },
+   "quartz": {
+    "label": "Silica (quartz) index",
+    "formula": "E11² / (E10 × E12)",
+    "role": "primary",
+    "group": "Silica",
+    "interpretation": "Higher = more quartz-like thermal emissivity (quartzite, quartz veins, silicified rock). Also high on quartz sand, dunes and granite, so it flags silica, not ore.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
     "mean": null,
     "std": null,
     "p10": null,
     "p50": null,
     "p90": null,
+    "valid_area_km2": null,
+    "valid_fraction_of_aoi": null,
+    "anomaly_defined": false,
     "anomalous_area_km2": null,
     "anomalous_share_of_valid": null,
-    "anomaly_defined": false,
-    "map_layer": {
-     "tile_url": "https://tiles.example/clay/{z}/{x}/{y}"
-    },
+    "map_layer": null,
     "display_stretch": "x"
    },
-   "ferrous": {
-    "label": "Ferrous iron ratio (experimental)",
-    "formula": "B8A / B11",
-    "role": "experimental",
-    "interpretation": "Experimental: sources disagree on this ratio, so it is shown for comparison only and is not part of the combined flag.",
-    "mean": 1.0,
-    "std": 0.1,
-    "p10": 0.9,
-    "p50": 1.0,
-    "p90": 1.1,
-    "anomalous_area_km2": 0.7,
-    "anomalous_share_of_valid": 0.0437,
+   "carbonate": {
+    "label": "Carbonate index",
+    "formula": "E13 / E14",
+    "role": "primary",
+    "group": "Carbonates",
+    "interpretation": "Higher = stronger calcite or dolomite signature (limestone, dolomite, marble, carbonate crusts such as caliche).",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": null,
+    "std": null,
+    "p10": null,
+    "p50": null,
+    "p90": null,
+    "valid_area_km2": null,
+    "valid_fraction_of_aoi": null,
+    "anomaly_defined": false,
+    "anomalous_area_km2": null,
+    "anomalous_share_of_valid": null,
+    "map_layer": null,
+    "display_stretch": "x"
+   },
+   "mafic": {
+    "label": "Mafic–ultramafic index (carbonate-corrected)",
+    "formula": "E12 × E14³ / E13⁴",
+    "role": "primary",
+    "group": "Mafic and ultramafic rock",
+    "interpretation": "Higher = lower silica content, i.e. more mafic or ultramafic rock (basalt, gabbro, peridotite, serpentinite). It falls as silica rises; the carbonate correction reduces, but does not remove, the effect of carbonates.",
+    "source": "ASTER Global Emissivity Dataset v3 (NASA/ASTER_GED/AG100_003)",
+    "resolution_m": 100,
+    "temporal_basis": "fixed 2000-2008 clear-sky mean (does not depend on the date window)",
+    "mean": 6.0,
+    "std": 0.6,
+    "p10": 5.8,
+    "p50": 6.0,
+    "p90": 6.2,
+    "valid_area_km2": 16.0,
+    "valid_fraction_of_aoi": 0.16,
     "anomaly_defined": true,
+    "anomalous_area_km2": 0.5,
+    "anomalous_share_of_valid": 0.0312,
     "map_layer": {
-     "tile_url": "https://tiles.example/ferrous/{z}/{x}/{y}"
+     "tile_url": "https://tiles.example/mafic/{z}/{x}/{y}"
     },
     "display_stretch": "x"
    }
   },
-  "co_anomaly": {
-   "area_km2": null,
-   "share_of_valid": null,
-   "definition": "iron oxide and clay ratios both more than 2 standard deviations above this AOI's mean (bare-ground pixels only)",
-   "map_layer": null
+  "lenses": {
+   "alteration_system": {
+    "label": "Alteration system (iron oxide + clay)",
+    "requires": [
+     "iron_oxide",
+     "clay"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio",
+     "Clay / hydroxyl ratio"
+    ],
+    "commodities": "Copper, gold, silver, molybdenum, lead-zinc: porphyry, epithermal and volcanic-hosted systems",
+    "basis": "Iron-oxide and clay/hydroxyl alteration together are the classic surface expression of hydrothermal alteration around these deposit types (Sentinel-2 case studies: ISPRS Annals X-5/W4 2025, Sci. Rep. 13:15058).",
+    "false_alarms": "Red soil and laterite, bright dry soil, mine tailings and quarries.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "both Iron oxide ratio and Clay / hydroxyl ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_alteration_system/{z}/{x}/{y}"
+    }
+   },
+   "iron_rich": {
+    "label": "Iron-rich surface",
+    "requires": [
+     "iron_oxide"
+    ],
+    "requires_labels": [
+     "Iron oxide ratio"
+    ],
+    "commodities": "Iron ore; gossans over sulphide deposits (copper, lead, zinc, gold); laterite (bauxite, nickel laterite)",
+    "basis": "Iron oxides form caps over many deposits and make up iron ore and laterite (general geology). A single iron ratio cannot tell ore-related iron from ordinary iron-stained ground.",
+    "false_alarms": "Ordinary red soils, iron-stained sandstone, brick and roof material.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Iron oxide ratio more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_iron_rich/{z}/{x}/{y}"
+    }
+   },
+   "silica_rich": {
+    "label": "Silica-rich rock",
+    "requires": [
+     "quartz"
+    ],
+    "requires_labels": [
+     "Silica (quartz) index"
+    ],
+    "commodities": "Quartz veins and silicified rock (gold, tungsten and tin in veins); also quartzite and sand",
+    "basis": "Ninomiya & Fu's Quartz Index highlights quartz-rich surfaces in thermal emissivity; silicification accompanies several gold systems (general geology).",
+    "false_alarms": "Quartz sand and dunes, quartzite and granite that carry no mineralisation.",
+    "defined": false,
+    "area_km2": null,
+    "valid_area_km2": null,
+    "share_of_valid": null,
+    "definition": "Silica (quartz) index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": null
+   },
+   "mafic_ultramafic": {
+    "label": "Mafic–ultramafic rock",
+    "requires": [
+     "mafic"
+    ],
+    "requires_labels": [
+     "Mafic–ultramafic index (carbonate-corrected)"
+    ],
+    "commodities": "Chromite, nickel, platinum-group metals (hosted in mafic and ultramafic rock); source rock for nickel laterite",
+    "basis": "Ninomiya's Mafic Index maps mafic and ultramafic rock from thermal emissivity (applied to ultramafic belts on the Tibetan Plateau, Geosciences 6:39). These rocks host chromite, nickel and PGE (general geology).",
+    "false_alarms": "Carbonate-bearing surfaces (only partly corrected), basalt flows without mineralisation.",
+    "defined": true,
+    "area_km2": 0.2,
+    "valid_area_km2": 16.0,
+    "share_of_valid": 0.0125,
+    "definition": "Mafic–ultramafic index (carbonate-corrected) more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": {
+     "tile_url": "https://tiles.example/view_mafic_ultramafic/{z}/{x}/{y}"
+    }
+   },
+   "carbonate_rock": {
+    "label": "Carbonate rock",
+    "requires": [
+     "carbonate"
+    ],
+    "requires_labels": [
+     "Carbonate index"
+    ],
+    "commodities": "Limestone and dolomite (cement, lime); host rock for carbonate-hosted lead-zinc",
+    "basis": "Ninomiya & Fu's Carbonate Index responds to calcite and dolomite absorption in ASTER band 14.",
+    "false_alarms": "Caliche and carbonate-rich soil crusts.",
+    "defined": false,
+    "area_km2": null,
+    "valid_area_km2": null,
+    "share_of_valid": null,
+    "definition": "Carbonate index more than 2 standard deviations above this AOI's own mean (bare-ground pixels only)",
+    "map_layer": null
+   }
   },
   "anomaly_sigma": 2.0,
   "anomaly_sigma_note": "ESTIMATE, not calibrated on known deposits",
-  "valid_pixels_equivalent": 40000,
-  "valid_area_km2": 16.0,
-  "valid_fraction_of_aoi": 0.16,
+  "ground_pixels_equivalent": 40000,
+  "ground_area_km2": 16.0,
+  "ground_fraction_of_aoi": 0.16,
   "scale_m": 20,
   "scene_count": 9,
+  "not_covered": "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
   "caveats": [
-   "INDICATOR ONLY: this flags surface that is spectrally unusual compared with the rest of this area. It does not detect metals or ore; satellites see only the top of the surface.",
-   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters only as an anomaly, alongside clay, structure and the right rock.",
+   "Silica (quartz) index: no usable data in this AOI (for the thermal layers this can be a gap in the ASTER archive), so it and any view that needs it are not computed.",
+   "Carbonate index: no usable data in this AOI (for the thermal layers this can be a gap in the ASTER archive), so it and any view that needs it are not computed.",
+   "INDICATORS ONLY: each layer flags surface that is spectrally unusual compared with the rest of this area. None of them detects metals or ore; satellites see only the top of the surface.",
+   "The commodity lists are general geological associations for each type of rock or alteration. They have not been tested by Vayu against any deposit, and one rock type hosts many commodities (and many barren areas).",
+   "Iron oxide is everywhere in weathered rock and soil (red soils, laterite). A high iron-oxide ratio alone says little; it matters as an anomaly, alongside clay, rock type and structure.",
    "Soil, vegetation, laterite or sediment cover hides what is below. No flag does not mean nothing is there; a flag does not mean something is.",
-   "Known false alarms: bright dry soils, salt and carbonate crusts, mine tailings and quarries, and some roofs and roads (built-up land is masked, but small structures remain).",
+   "Thermal layers (silica, carbonate, mafic) come from a fixed 2000-2008 average at 100 m, so they cannot show recent changes and are blocky next to the 20 m Sentinel-2 layers. They respond to surface cover, weathering and dust as well as rock.",
    "Anomalies are relative to this AOI only: they are z-scores against its own bare-ground pixels, so drawing a bigger or different area changes which pixels are flagged. The 2-sigma threshold is an ESTIMATE, not calibrated on known deposits.",
+   "Not covered by any layer here: lithium, rare earths, uranium, coal, diamonds and most other commodities have no reliable proxy in multispectral or thermal imagery; they need geophysics, geochemistry, radiometrics or hyperspectral data.",
    "Nothing here is checked against deposits. Confirming anything needs geology maps, structure and ground sampling."
   ],
   "scene_provenance": [
@@ -1482,7 +2423,7 @@
   ],
   "download_url": "https://example/dl.tif",
   "download_note": "n",
-  "method": "Sentinel-2 method text.",
+  "method": "Mineral method text.",
   "aoi_area_km2": 100.0
  }
 }

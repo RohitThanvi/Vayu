@@ -210,6 +210,7 @@ class RemoteSensingReportRequest(BaseModel):
 async def remote_sensing_report(req: RemoteSensingReportRequest):
     thumbnail_bytes = None
     frame_images = None
+    imagery = None
     if req.include_imagery and req.tool == "timelapse" and (req.result or {}).get("frames"):
         # A timelapse report embeds every frame, taken from the links the result already carries (no recomputation).
         try:
@@ -217,6 +218,12 @@ async def remote_sensing_report(req: RemoteSensingReportRequest):
         except Exception as e:
             logger.warning(f"timelapse frame fetch failed, continuing without frame images: {e}")
             frame_images = [None] * len(req.result["frames"])
+    elif req.include_imagery and req.tool == "alteration_indicators":
+        # Every layer and view, not one picture: rebuilt from the statistics already in the result.
+        try:
+            imagery = await asyncio.to_thread(rs.get_alteration_report_images, req.aoi_geojson, req.result, req.start_date, req.end_date)
+        except Exception as e:
+            logger.warning(f"alteration report imagery failed, continuing without it: {e}")
     elif req.include_imagery:
         try:
             thumbnail_bytes = await asyncio.to_thread(
@@ -240,7 +247,7 @@ async def remote_sensing_report(req: RemoteSensingReportRequest):
     try:
         pdf_bytes = build_remote_sensing_report(
             tool=req.tool, aoi_geojson=req.aoi_geojson, result=req.result,
-            thumbnail_bytes=thumbnail_bytes, region_name=req.region_name, frame_images=frame_images,
+            thumbnail_bytes=thumbnail_bytes, region_name=req.region_name, frame_images=frame_images, imagery=imagery,
         )
     except Exception as e:
         logger.error(f"remote sensing report generation failed: {e}", exc_info=True)

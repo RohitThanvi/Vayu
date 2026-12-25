@@ -6,8 +6,8 @@ What the model is, and is not
     to look first, never a probability that a deposit exists.
   * Known deposits are biased toward places that were easy to reach and well explored. The model can learn that bias as if it were geology.
   * Neighbouring places look alike and deposits cluster, so an ordinary random train/test split leaks and gives inflated scores. Here the data is split by
-    geographic BLOCKS: a block is either wholly in training or wholly in testing. The script also reports the random-split score next to it, so the size of the
-    leak is visible (`leakage_gap`).
+    geographic BLOCKS: a block is either wholly in training or wholly in testing, and training points within BUFFER_KM of a test point are removed. The script also
+    reports the random-split score next to it, so the size of the leak is visible (`leakage_gap`).
   * Nothing here is tuned on the test folds. Hyper-parameters below are fixed ESTIMATES (reasonable defaults, not optimised).
   * The verdict can say "promising_exploratory" at best. It never says "validated": that needs deposits the model has never seen, in a region it was not trained on.
 """
@@ -23,8 +23,11 @@ import numpy as np
 import pandas as pd
 
 # ESTIMATE constants: defaults, not tuned or calibrated.
-FEATURES = ["iron_oxide", "clay", "ferrous", "valid_fraction", "elevation_m", "slope_deg"]   # order is part of the model's contract
+INDICATOR_FEATURES = ["iron_oxide", "clay", "ferrous", "quartz", "carbonate", "mafic"]       # the same six layers as the Spectra "Mineral Indicators" tool
+FEATURES = INDICATOR_FEATURES + ["valid_fraction", "elevation_m", "slope_deg"]               # order is part of the model's contract
 BLOCK_KM = 25.0              # geographic block size for spatial CV
+BUFFER_KM = 25.0             # training points this close to any test point are removed. Blocks alone still leak when a deposit cluster straddles a block edge: on synthetic
+                             # location-only data the block split scored 0.82 with no buffer and 0.40 with 25 km, while a real synthetic signal barely moved (0.85 -> 0.84). Not tested on real data.
 N_SPLITS = 5
 MIN_POSITIVES = 30           # below this, say "insufficient_data"
 MIN_POSITIVE_BLOCKS = 10     # deposits in fewer blocks than this make spatial CV meaningless
@@ -104,13 +107,20 @@ def data_sha256(df: pd.DataFrame, features: Sequence[str] = FEATURES) -> str:
 
 
 # ───────────────────────────────────────────────────────────────────────────── cross-validation
-def spatial_folds(y: np.ndarray, groups: np.ndarray, n_splits: int = N_SPLITS, seed: int = 0) -> List[Tuple[np.ndarray, np.ndarray]]:
-    """Folds in which a whole geographic block is either in training or in testing, never both."""
+def spatial_folds(y: np.ndarray, groups: np.ndarray, n_splits: int = N_SPLITS, seed: int = 0, lon: Optional[np.ndarray] = None, lat: Optional[np.ndarray] = None,
+                  buffer_km: float = 0.0) -> List[Tuple[np.ndarray, np.ndarray]]:
+    """Folds in which a whole geographic block is either in training or in testing, never both. With buffer_km > 0 (needs lon, lat) training points closer than
+    that to ANY test point are also removed; the test points are never touched, so every row is still tested exactly once."""
     from sklearn.model_selection import StratifiedGroupKFold
     folds = list(StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed).split(np.zeros(len(y)), y, groups))
     for tr, te in folds:
         if set(groups[tr]) & set(groups[te]):
             raise AssertionError("a block appears in both training and testing")
+    if buffer_km > 0:
+        if lon is None or lat is None:
+            raise ValueError("a buffer needs lon and lat")
+        lon, lat = np.asarray(lon, float), np.asarray(lat, float)
+        folds = [(tr[haversine_km(lon[tr][:, None], lat[tr][:, None], lon[te][None, :], lat[te][None, :]).min(axis=1) >= buffer_km], te) for tr, te in folds]
     return folds
 
 
@@ -141,8 +151,9 @@ def evaluate(X: np.ndarray, y: np.ndarray, folds: List[Tuple[np.ndarray, np.ndar
     aucs, aps, skipped = [], [], 0
     oof = np.full(len(y), np.nan)
     for tr, te in folds:
-        if len(set(y[tr].tolist())) < 2:
-            raise ValueError("A training fold has only one class, so there is nothing to learn from; use more data or fewer folds.")
+        if len(set(y[tr].tolist())) < 2:                       # nothing to learn from (the buffer can remove every deposit): skipped and counted, never scored
+            skipped += 1
+            continue
         m = build(); m.fit(X[tr], y[tr])
         s = m.predict_proba(X[te])[:, 1]
         oof[te] = s
@@ -152,7 +163,7 @@ def evaluate(X: np.ndarray, y: np.ndarray, folds: List[Tuple[np.ndarray, np.ndar
         else:
             aucs.append(r[0]); aps.append(r[1])
     if not aucs:
-        raise ValueError("No fold had both classes in its test part.")
+        raise ValueError("No fold had both classes in both its training and test parts; use more data, a smaller buffer or fewer folds.")
     return {"auc_mean": round(float(np.mean(aucs)), 4), "auc_sd": round(float(np.std(aucs, ddof=1)) if len(aucs) > 1 else float("nan"), 4), "auc_folds": [round(a, 4) for a in aucs],
             "average_precision_mean": round(float(np.mean(aps)), 4), "folds_scored": len(aucs), "folds_skipped": skipped, "oof_score": oof}
 
@@ -203,13 +214,13 @@ class TrainResult:
 
 
 def train(df: pd.DataFrame, *, features: Sequence[str] = FEATURES, models: Sequence[str] = ("rf", "xgboost"), block_km: float = BLOCK_KM,
-          n_splits: int = N_SPLITS, seed: int = 0, commodity: str = "unspecified", note: str = "") -> TrainResult:
+          n_splits: int = N_SPLITS, seed: int = 0, commodity: str = "unspecified", note: str = "", buffer_km: float = BUFFER_KM) -> TrainResult:
     d, info = clean(df, features)
     X, y = d[list(features)].to_numpy(float), d["label"].to_numpy(int)
     groups = assign_blocks(d["lon"], d["lat"], block_km)
     n_pos, n_pos_blocks = int(y.sum()), int(len(set(groups[y == 1].tolist())))
     card: Dict[str, Any] = {
-        "commodity": commodity, "note": note, "features": list(features), "seed": seed, "block_km": block_km, "n_splits": n_splits, "data_sha256": data_sha256(d, features),
+        "commodity": commodity, "note": note, "features": list(features), "seed": seed, "block_km": block_km, "buffer_km": buffer_km, "n_splits": n_splits, "data_sha256": data_sha256(d, features),
         "rows": info, "n_positive": n_pos, "n_background": int((y == 0).sum()), "positive_blocks": n_pos_blocks, "total_blocks": int(len(set(groups.tolist()))),
         "score_meaning": "relative ranking, not a probability", "caveats": list(CARD_CAVEATS),
     }
@@ -220,8 +231,11 @@ def train(df: pd.DataFrame, *, features: Sequence[str] = FEATURES, models: Seque
         card["models"] = {}
         return TrainResult(card, None, "none")
 
-    sp = spatial_folds(y, groups, n_splits, seed)
+    sp = spatial_folds(y, groups, n_splits, seed, d["lon"].to_numpy(), d["lat"].to_numpy(), buffer_km)
     rd = random_folds(y, n_splits, seed)
+    if buffer_km > 0:
+        unbuffered = spatial_folds(y, groups, n_splits, seed)
+        card["mean_training_rows_removed_by_buffer"] = round(float(np.mean([len(a[0]) - len(b[0]) for a, b in zip(unbuffered, sp)])), 1)
     card["baselines_single_feature_auc"] = single_feature_baselines(X, y, sp, features)
     best_base = max((v for v in card["baselines_single_feature_auc"].values() if v == v), default=0.5)
     builders = {"rf": lambda: make_rf(seed)}
